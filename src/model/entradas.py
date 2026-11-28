@@ -56,7 +56,6 @@ class Sala(TypedDict):
     """
     id: str
     tamano: TamanoSala
-    capacidad_maxima: int
     equipo: list[Equipo]
 
 
