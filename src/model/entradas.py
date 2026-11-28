@@ -1,5 +1,5 @@
 from typing import TypedDict
-from datetime import time
+from datetime import time, timedelta
 from enum import Enum
 
 class RoomSize(Enum):
@@ -8,10 +8,10 @@ class RoomSize(Enum):
     LARGE = 'L'
 
 class Equipo(Enum):
-    """ Catálogo de equipo que puede usarse.
+    """Catálogo de equipo que puede usarse.
 
     Se utiliza para la definición del equipo que posee una sala, el equipo de uso compartido y
-    la definición de requerimientos de equipo por evento
+    la definición de requerimientos de equipo por evento.
     """
 
     PROYECTOR = "Proyector"
@@ -21,20 +21,38 @@ class Equipo(Enum):
     PIZARRON = "Pizarrón"
 
 
+class EquipoCompartido(TypedDict):
+    """
+    Clase que representa un equipo de uso compartido que puede ser asignado a una sala.
+
+    Un equipo compartido solamente puede ser asignado a una sala a la vez.
+
+    Atributos
+    ---------
+    id : str
+        Identificador del equipo.
+    equipo : Equipo
+        Categoría del equipo según el catálogo de Equipo.
+    """
+
+    id: str
+    equipo: Equipo
+
+
 class Sala(TypedDict):
     """
-    Clase que representa una sala dentro del espacio
+    Clase que representa una sala dentro del espacio.
 
-    ATRIBUTOS
-    ---
+    Atributos
+    ---------
     id: str
-        Identificador de la sala
+        Identificador de la sala.
     tamano: RoomSize
-        Tamaño de la sala
+        Tamaño de la sala.
     capacidad_maxima: int
-        Cantidad máxima de personas que puede albergar
+        Cantidad máxima de personas que puede albergar.
     equipo: list[Equipo]
-        Lista del equipo con el que dispone la sala
+        Lista del equipo con el que dispone la sala.
     """
     id: str
     tamano: RoomSize
@@ -44,17 +62,17 @@ class Sala(TypedDict):
 
 class RequerimientosEvento(TypedDict):
     """
-    Indica los requerimientos definidos por los organizadores de cada evento
+    Indica los requerimientos definidos por los organizadores de cada evento.
 
-    ATRIBUTOS
-    ---
-    tamano_sala: RoomSize
-        Especifica el tamaño de sala preferido
-    antes_de: time, opcional
+    Atributos
+    ---------
+    tamano_sala : RoomSize
+        Especifica el tamaño de sala preferido.
+    antes_de : time, opcional
         Especifica una hora límite para la realización de la reunión.
-        Si no se especifica una hora, el evento se podrá asignar a cualquier hora del día
-    equipo: list[Equipo]
-        Lista del equipo requerido para el evento
+        Si no se especifica una hora, el evento se podrá asignar a cualquier hora del día.
+    equipo : list[Equipo]
+        Lista del equipo requerido para el evento.
     """
 
     tamano_sala: RoomSize
@@ -66,45 +84,41 @@ class Evento(TypedDict):
     """
     Clase que representa un evento
 
-    ATRIBUTOS
-    ---
-    id: str
-        Identificador del evento
-    personas: int
-        Cantidad de asistentes para el evento
-    duracion: time
-        Duración del evento
-    requerimientos: RequerimientosEvento
-        Conjunto de requerimientos del evento
+    Atributos
+    ---------
+    id : str
+        Identificador del evento.
+    personas : int
+        Cantidad de asistentes para el evento.
+    duracion : timedelta
+        Duración del evento.
+    requerimientos : RequerimientosEvento
+        Conjunto de requerimientos del evento.
     """
 
     id: str
     personas: int
-    duracion: time
+    duracion: timedelta
     requerimientos: RequerimientosEvento
 
 
 class GAParams(TypedDict):
-    """Parámetros requeridos para el funcionamiento del algoritmo
+    """Parámetros requeridos para el funcionamiento del algoritmo.
 
-    ATRIBUTOS
-    ---
-    population_size: int
-        Tamaño de la población que generará el algoritmo
-    max_gens: int
-        Número máximo de generaciones hechas por el algoritmo
-    cross_chance: float
+    Atributos
+    ---------
+    population_size : int
+        Tamaño de la población que generará el algoritmo.
+    max_gens : int
+        Número máximo de generaciones hechas por el algoritmo.
+    cross_chance : float
         Probabilidad de cruce entre genes.
-        Debe de ser un valor entre 0.0 y 1.0
-    mut_chance:float
+        Debe de ser un valor entre 0.0 y 1.0.
+    mut_chance : float
         Probabilidad de mutación.
-        Debe de ser un valor entre 0.0 y 1.0
-    mut_chance:float
-        Probabilidad de que ocurra una mutación.
-        Debe de ser un valor entre 0.0 y 1.0
-    mut_chance:float
-    elite_size: int
-        Tamaño de la élite
+        Debe de ser un valor entre 0.0 y 1.0.
+    elite_size : int
+        Tamaño de la élite.
     """
 
     population_size: int
@@ -119,30 +133,30 @@ class Entrada(TypedDict):
 
     Estos parámetros se obtienen al combinar todo los datos especificados por separado.
 
-    ATRIBUTOS
-    ---
-    solicitudes: list[Evento]
-        Contiene las solicitudes para el uso del espacio que se realizaron
-    salas: list[Sala]
-        Contiene la totalidad de las salas disponibles en el espacio
-    equipo_compartido: list[Equipo]
-        Contiene la totalidad del equipo de uso compartido del espacio
-    ga_params: GAParams
-        Contiene los hiperparámetros del algoritmo genético
-    hora_inicio: time
+    Atributos
+    ---------
+    solicitudes : list[Evento]
+        Contiene las solicitudes para el uso del espacio que se realizaron.
+    salas : list[Sala]
+        Contiene la totalidad de las salas disponibles en el espacio.
+    equipo_compartido : list[Equipo]
+        Contiene la totalidad del equipo de uso compartido del espacio.
+    ga_params : GAParams
+        Contiene los hiperparámetros del algoritmo genético.
+    t_reunion : timedelta
+        Tiempo de espera entre cada reunión.
+    hora_inicio : time
         Hora en la que abre el espacio.
-        Un evento no puede ser asignado antes de esta hora
-    hora_fin: time
+        Un evento no puede ser asignado antes de esta hora.
+    hora_fin : time
         Hora en la que cierra el espacio.
-        Un evento no puede ser asignado si ocurre o acaba después de esta hora
-    t_reunion: time
-        Tiempo de espera entre cada reunión
+        Un evento no puede ser asignado si ocurre o acaba después de esta hora.
     """
 
     solicitudes: list[Evento]
     salas: list[Sala]
     equipo_compartido: list[Equipo]
     ga_params: GAParams
-    t_reunion: time
+    t_reunion: timedelta
     hora_inicio: time
     hora_fin: time
