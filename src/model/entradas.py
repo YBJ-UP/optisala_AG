@@ -2,7 +2,7 @@ from typing import TypedDict
 from datetime import time, timedelta
 from enum import Enum
 
-class RoomSize(Enum):
+class TamanoSala(Enum):
     SMALL = 'S'
     MEDIUM = 'M'
     LARGE = 'L'
@@ -47,7 +47,7 @@ class Sala(TypedDict):
     ---------
     id: str
         Identificador de la sala.
-    tamano: RoomSize
+    tamano: TamanoSala
         Tamaño de la sala.
     capacidad_maxima: int
         Cantidad máxima de personas que puede albergar.
@@ -55,7 +55,7 @@ class Sala(TypedDict):
         Lista del equipo con el que dispone la sala.
     """
     id: str
-    tamano: RoomSize
+    tamano: TamanoSala
     capacidad_maxima: int
     equipo: list[Equipo]
 
@@ -66,23 +66,30 @@ class RequerimientosEvento(TypedDict):
 
     Atributos
     ---------
-    tamano_sala : RoomSize
+    tamano_sala : TamanoSala
         Especifica el tamaño de sala preferido.
     antes_de : time, opcional
-        Especifica una hora límite para la realización de la reunión.
-        Si no se especifica una hora, el evento se podrá asignar a cualquier hora del día.
+        Especifica una hora después de la cual un evento NO puede terminar.
+        Si no se especifica, el evento podrá terminar a cualquier hora del día.
+        Si se le da el valor time(hour=18,minute=30,second=0), una reunión no puede acabar
+        después de las 18:30.
+    despues_de : time, opcional
+        Especifica una hora antes de la cual una reunión NO puede empezar.
+        Si no se especifica, el evento podrá asignarse a cualquier hora del día dentro del
+        horario de trabajo del espacio
     equipo : list[Equipo]
         Lista del equipo requerido para el evento.
     """
 
-    tamano_sala: RoomSize
+    tamano_sala: TamanoSala
     antes_de: time | None
+    despues_de: time | None
     equipo: list[Equipo]
 
 
 class Evento(TypedDict):
     """
-    Clase que representa un evento
+    Clase que representa un evento.
 
     Atributos
     ---------
@@ -102,7 +109,7 @@ class Evento(TypedDict):
     requerimientos: RequerimientosEvento
 
 
-class GAParams(TypedDict):
+class ParametrosAG(TypedDict):
     """Parámetros requeridos para el funcionamiento del algoritmo.
 
     Atributos
@@ -112,13 +119,11 @@ class GAParams(TypedDict):
     max_gens : int
         Número máximo de generaciones hechas por el algoritmo.
     cross_chance : float
-        Probabilidad de cruce entre genes.
-        Debe de ser un valor entre 0.0 y 1.0.
+        Probabilidad de cruce entre genes. En el rango [0.0, 1.0].
     mut_chance : float
-        Probabilidad de mutación.
-        Debe de ser un valor entre 0.0 y 1.0.
+        Probabilidad de mutación. En el rango [0.0, 1.0].
     elite_size : int
-        Tamaño de la élite.
+        Cantidad de mejores individuos preservados.
     """
 
     population_size: int
@@ -141,7 +146,7 @@ class Entrada(TypedDict):
         Contiene la totalidad de las salas disponibles en el espacio.
     equipo_compartido : list[Equipo]
         Contiene la totalidad del equipo de uso compartido del espacio.
-    ga_params : GAParams
+    ga_params : ParametrosAG
         Contiene los hiperparámetros del algoritmo genético.
     t_reunion : timedelta
         Tiempo de espera entre cada reunión.
@@ -155,8 +160,8 @@ class Entrada(TypedDict):
 
     solicitudes: list[Evento]
     salas: list[Sala]
-    equipo_compartido: list[Equipo]
-    ga_params: GAParams
+    equipo_compartido: list[EquipoCompartido]
+    ga_params: ParametrosAG
     t_reunion: timedelta
     hora_inicio: time
     hora_fin: time
