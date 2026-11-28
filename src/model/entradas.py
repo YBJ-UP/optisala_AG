@@ -50,7 +50,7 @@ class RequerimientosEvento(TypedDict):
     ---
     tamano_sala: RoomSize
         Especifica el tamaño de sala preferido
-    antes_de: time | None
+    antes_de: time, opcional
         Especifica una hora límite para la realización de la reunión.
         Si no se especifica una hora, el evento se podrá asignar a cualquier hora del día
     equipo: list[Equipo]
