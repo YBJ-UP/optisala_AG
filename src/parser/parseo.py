@@ -1,0 +1,283 @@
+from collections.abc import Mapping
+from datetime import datetime, time, timedelta
+import json
+from pathlib import Path
+from typing import Any
+import unicodedata
+
+from src.model.entradas import (
+    Entrada, Equipo, EquipoCompartido, Evento, ParametrosAG, RequerimientosEvento, Sala,
+    TamanoSala,
+)
+from src.validation.validadores import validar_entrada
+
+
+def _normalizar_texto(texto: str) -> str:
+    """Elimina acentos y convierte a minúsculas para comparaciones tolerantes."""
+    sin_acentos = "".join(
+        c
+        for c in unicodedata.normalize("NFD", texto.strip())
+        if unicodedata.category(c) != "Mn"
+    )
+    return sin_acentos.lower()
+
+
+def _parse_equipo(valor: str | Equipo) -> Equipo:
+    """Convierte un texto (ej. 'microfono' o 'Micrófono') al Enum Equipo."""
+    if isinstance(valor, Equipo):
+        return valor
+    if not isinstance(valor, str):
+        raise TypeError(f"Se esperaba texto para el equipo, se recibió: {type(valor).__name__}")
+
+    objetivo = _normalizar_texto(valor)
+    for item in Equipo:
+        if (
+            _normalizar_texto(item.value) == objetivo
+            or _normalizar_texto(item.name) == objetivo
+        ):
+            return item
+
+    opciones = [e.value for e in Equipo]
+    raise ValueError(f"Equipo no válido: '{valor}'. Opciones permitidas: {opciones}")
+
+
+def _parse_tamano(valor: str | TamanoSala) -> TamanoSala:
+    """Convierte 'S', 'M', 'L' (o 'SMALL', 'MEDIUM', 'LARGE') al Enum TamanoSala."""
+    if isinstance(valor, TamanoSala):
+        return valor
+    if not isinstance(valor, str):
+        raise TypeError(f"Se esperaba texto para el tamaño, se recibió: {type(valor).__name__}")
+
+    limpio = valor.strip().upper()
+    for item in TamanoSala:
+        if item.value == limpio or item.name == limpio:
+            return item
+
+    opciones = [t.value for t in TamanoSala]
+    raise ValueError(f"Tamaño de sala no válido: '{valor}'. Opciones permitidas: {opciones}")
+
+
+def _parse_time(valor: str | time | None) -> time | None:
+    """Convierte 'HH:MM' o 'HH:MM:SS' a datetime.time. Devuelve None si está vacío."""
+    if valor is None or isinstance(valor, time):
+        return valor
+    if not isinstance(valor, str):
+        raise TypeError(f"Formato de hora inválido: {valor!r}")
+
+    limpio = valor.strip()
+    if not limpio:
+        return None
+
+    for formato in ("%H:%M", "%H:%M:%S"):
+        try:
+            return datetime.strptime(limpio, formato).time()
+        except ValueError:
+            continue
+
+    raise ValueError(f"Formato de hora inválido: '{valor}'. Se esperaba 'HH:MM' o 'HH:MM:SS'.")
+
+
+def _format_time(valor: time | None) -> str | None:
+    """Convierte datetime.time a 'HH:MM' (o 'HH:MM:SS' si incluye segundos)."""
+    if valor is None:
+        return None
+    return valor.strftime("%H:%M:%S") if valor.second else valor.strftime("%H:%M")
+
+
+def _parse_timedelta(minutos: float ) -> timedelta:
+    """Convierte una cantidad de minutos a datetime.timedelta."""
+    if isinstance(minutos, timedelta):
+        return minutos
+    try:
+        return timedelta(minutes=int(minutos))
+    except (TypeError, ValueError) as err:
+        raise ValueError(f"Duración en minutos inválida: {minutos!r}") from err
+
+
+def _format_timedelta(td: timedelta) -> int:
+    """Convierte datetime.timedelta a minutos enteros para facilitar su edición."""
+    return int(td.total_seconds() // 60)
+
+
+def _parse_entero(valor: Any, campo: str) -> int:
+    """Convierte un valor crudo a int reportando el nombre del campo en caso de error."""
+    try:
+        return int(valor)
+    except (TypeError, ValueError) as err:
+        raise ValueError(f"El campo '{campo}' debe ser un número entero válido (recibido: {valor!r}).") from err
+
+
+def _parse_flotante(valor: Any, campo: str) -> float:
+    """Convierte un valor crudo a float reportando el nombre del campo en caso de error."""
+    try:
+        return float(valor)
+    except (TypeError, ValueError) as err:
+        raise ValueError(f"El campo '{campo}' debe ser un número decimal válido (recibido: {valor!r}).") from err
+
+
+
+def dict_a_entrada(
+    raw: Mapping[str, Any],
+    validar: bool = True,
+    modo_borrador: bool = False,
+) -> Entrada:
+    """
+    Transforma un diccionario crudo (leído desde JSON o Tkinter) en un TypedDict
+    `Entrada` con tipos nativos de Python y ejecuta las validaciones de negocio.
+
+    Parámetros
+    ----------
+    raw : Mapping[str, Any]
+        Diccionario con datos primitivos.
+    validar : bool, opcional
+        Si es True (por defecto), valida todas las restricciones de negocio.
+    modo_borrador : bool, opcional
+        Si es True, permite listas vacías de salas o solicitudes (útil durante
+        la captura incremental en Tkinter).
+    """
+    try:
+        salas: list[Sala] = [
+            Sala(
+                id=str(s["id"]).strip(),
+                tamano=_parse_tamano(s["tamano"]),
+                capacidad_maxima=_parse_entero(
+                    s["capacidad_maxima"], f"salas[{idx}].capacidad_maxima"
+                ),
+                equipo=[_parse_equipo(eq) for eq in s.get("equipo", [])],
+            )
+            for idx, s in enumerate(raw.get("salas", []))
+        ]
+
+        equipo_compartido: list[EquipoCompartido] = [
+            EquipoCompartido(
+                id=str(ec["id"]).strip(),
+                equipo=_parse_equipo(ec["equipo"]),
+            )
+            for ec in raw.get("equipo_compartido", [])
+        ]
+
+        solicitudes: list[Evento] = []
+        for idx, ev in enumerate(raw.get("solicitudes", [])):
+            req_raw = ev["requerimientos"]
+            requerimientos = RequerimientosEvento(
+                tamano_sala=_parse_tamano(req_raw["tamano_sala"]),
+                antes_de=_parse_time(req_raw.get("antes_de")),
+                despues_de=_parse_time(req_raw.get("despues_de")),
+                equipo=[_parse_equipo(eq) for eq in req_raw.get("equipo", [])],
+            )
+            solicitudes.append(
+                Evento(
+                    id=str(ev["id"]).strip(),
+                    personas=_parse_entero(ev["personas"], f"solicitudes[{idx}].personas"),
+                    duracion=_parse_timedelta(ev["duracion"]),
+                    requerimientos=requerimientos,
+                )
+            )
+
+        ga_raw = raw["ga_params"]
+        ga_params = ParametrosAG(
+            population_size=_parse_entero(
+                ga_raw["population_size"], "ga_params.population_size"
+            ),
+            max_gens=_parse_entero(ga_raw["max_gens"], "ga_params.max_gens"),
+            cross_chance=_parse_flotante(ga_raw["cross_chance"], "ga_params.cross_chance"),
+            mut_chance=_parse_flotante(ga_raw["mut_chance"], "ga_params.mut_chance"),
+            elite_size=_parse_entero(ga_raw["elite_size"], "ga_params.elite_size"),
+        )
+
+        hora_inicio = _parse_time(raw["hora_inicio"])
+        hora_fin = _parse_time(raw["hora_fin"])
+        if hora_inicio is None or hora_fin is None:
+            raise ValueError("Los campos 'hora_inicio' y 'hora_fin' son obligatorios.")
+
+        entrada = Entrada(
+            solicitudes=solicitudes,
+            salas=salas,
+            equipo_compartido=equipo_compartido,
+            ga_params=ga_params,
+            t_reunion=_parse_timedelta(raw["t_reunion"]),
+            hora_inicio=hora_inicio,
+            hora_fin=hora_fin,
+        )
+    except KeyError as err:
+        raise ValueError(f"Falta un campo obligatorio en la estructura de datos: {err}") from err
+
+    if validar:
+        validar_entrada(entrada, modo_borrador=modo_borrador)
+
+    return entrada
+
+
+def cargar_entrada_desde_json(
+    ruta_json: str | Path,
+    validar: bool = True,
+    modo_borrador: bool = False,
+) -> Entrada:
+    """Lee un archivo JSON editable, lo parsea a `Entrada` y valida sus restricciones."""
+    ruta = Path(ruta_json)
+    with ruta.open("r", encoding="utf-8") as archivo:
+        datos_crudos = json.load(archivo)
+    return dict_a_entrada(datos_crudos, validar=validar, modo_borrador=modo_borrador)
+
+
+#Serializacion inversa
+def entrada_a_dict(entrada: Entrada) -> dict[str, Any]:
+    """
+    Convierte un objeto `Entrada` (con Enums, time y timedelta) en un diccionario
+    con tipos primitivos listos para guardarse en JSON o cargarse en Tkinter.
+    """
+    return {
+        "hora_inicio": _format_time(entrada["hora_inicio"]),
+        "hora_fin": _format_time(entrada["hora_fin"]),
+        "t_reunion": _format_timedelta(entrada["t_reunion"]),
+        "ga_params": dict(entrada["ga_params"]),
+        "salas": [
+            {
+                "id": s["id"],
+                "tamano": s["tamano"].value,
+                "capacidad_maxima": s["capacidad_maxima"],
+                "equipo": [eq.value for eq in s["equipo"]],
+            }
+            for s in entrada["salas"]
+        ],
+        "equipo_compartido": [
+            {
+                "id": ec["id"],
+                "equipo": ec["equipo"].value,
+            }
+            for ec in entrada["equipo_compartido"]
+        ],
+        "solicitudes": [
+            {
+                "id": ev["id"],
+                "personas": ev["personas"],
+                "duracion": _format_timedelta(ev["duracion"]),
+                "requerimientos": {
+                    "tamano_sala": ev["requerimientos"]["tamano_sala"].value,
+                    "despues_de": _format_time(ev["requerimientos"]["despues_de"]),
+                    "antes_de": _format_time(ev["requerimientos"]["antes_de"]),
+                    "equipo": [eq.value for eq in ev["requerimientos"]["equipo"]],
+                },
+            }
+            for ev in entrada["solicitudes"]
+        ],
+    }
+
+
+def guardar_entrada_en_json(
+    entrada: Entrada,
+    ruta_json: str | Path,
+    validar: bool = True,
+    modo_borrador: bool = False,
+) -> None:
+    """
+    Valida (opcionalmente) un objeto `Entrada`, lo serializa a tipos primitivos
+    y lo escribe formateado en el archivo JSON destino.
+    """
+    if validar:
+        validar_entrada(entrada, modo_borrador=modo_borrador)
+
+    ruta = Path(ruta_json)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    with ruta.open("w", encoding="utf-8") as archivo:
+        json.dump(entrada_a_dict(entrada), archivo, indent=4, ensure_ascii=False)
