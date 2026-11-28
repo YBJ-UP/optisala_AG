@@ -19,6 +19,13 @@ class Equipo(Enum):
     PANTALLA = "Pantalla"
 
 
+class Sala(TypedDict):
+    id: str
+    tamano: RoomSize
+    capacidad_maxima: int
+    equipo: list[Equipo]
+
+
 class RequerimientosEvento(TypedDict):
     tamano_sala: RoomSize
     antes_de: time | None
@@ -32,12 +39,6 @@ class Evento(TypedDict):
     requerimientos: RequerimientosEvento
 
 
-class TimeParams(TypedDict):
-    hora_inicio: time
-    hora_fin: time
-    t_descanso: time
-
-
 class GAParams(TypedDict):
     """Parámetros requeridos para el funcionamiento del algoritmo
 
@@ -48,7 +49,8 @@ class GAParams(TypedDict):
     max_gens: int
         Número máximo de generaciones hechas por el algoritmo
     cross_chance: float
-        Probabilidad de cruce entre genes
+        Probabilidad de cruce entre genes.
+        Debe de ser un valor entre 0.0 y 1.0
     mut_chance:float
         Probabilidad de mutación
     elite_size: int
@@ -75,27 +77,22 @@ class Entrada(TypedDict):
         Contiene la totalidad de las salas disponibles en el espacio
     equipo_compartido: list[Equipo]
         Contiene la totalidad del equipo de uso compartido del espacio
-    time_settings: TimeParams
-        Contiene las opciones de tiempos del espacio
     ga_params: GAParams
         Contiene los hiperparámetros del algoritmo genético
+    hora_inicio: time
+        Hora en la que abre el espacio.
+        Un evento no puede ser asignado antes de esta hora
+    hora_fin: time
+        Hora en la que cierra el espacio.
+        Un evento no puede ser asignado si ocurre o acaba después de esta hora
+    t_reunion: time
+        Tiempo de espera entre cada reunión
     """
 
     solicitudes: list[Evento]
-    salas: list[bool] #TODO Definir struct de habitaciones
+    salas: list[Sala]
     equipo_compartido: list[Equipo]
-    t_reunion: time
-    """Tiempo de espera entre reuniones."""
-    hora_inicio: time
-    """
-    Hora en la que se inicia la jornada laboral.
-    Un evento no puede ser agendado antes de esta hora.
-    """
-
-    hora_fin: time
-    """
-    Hora en la que se acaba la jornada laboral.
-    Un evento no puede ser agendado después de esta hora ni si acaba después de esta.
-    """
-
     ga_params: GAParams
+    t_reunion: time
+    hora_inicio: time
+    hora_fin: time
