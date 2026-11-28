@@ -3,9 +3,9 @@ from datetime import time, timedelta
 from enum import Enum
 
 class TamanoSala(Enum):
-    SMALL = 'S'
-    MEDIUM = 'M'
-    LARGE = 'L'
+    SMALL = 10
+    MEDIUM = 25
+    LARGE = 50
 
 class Equipo(Enum):
     """Catálogo de equipo que puede usarse.
