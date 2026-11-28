@@ -1,4 +1,23 @@
+from datetime import time
 from typing import TypedDict
+
+from model.entradas import EquipoCompartido, Sala
+
+
+class Reunion(TypedDict):
+    id: str
+    hora_inicio: time
+    hora_fin: time
+    sala: Sala
+    equipo_prestado: list[EquipoCompartido]
+
+
+class Agenda(TypedDict):
+    reuniones: list[Reunion]
+    cumplimiento_requisitos: float
+    fitness: float
+    ocupacion_salas: float
+    conflictos_resueltos: int
 
 
 # FLUJO ESPERADO (simplificado)
@@ -11,31 +30,20 @@ class MetricasGen(TypedDict):
     Clase que representa las métricas obtenidas de UNA generación
     """
 
-    mejores: list[bool]
-    peores: list[bool]
-    promedio: bool
-
-
-class Agenda(TypedDict):
-    boo: bool
+    mejores: list[Agenda]
+    peores: list[Agenda]
+    fitness: float
+    promedio_cumplimiento: float
+    porcentaje_ocupacion: float
+    tasa_satisfaccion: float
 
 
 # El propósito de guardar cada generación en un objeto propio es poder utilizar esto para
 # la animación que se pide al final (si es que lo estoy planteando bien), iterando sobre el arreglo
 # para hacer la animación
-class Salida(TypedDict):
-    """
-    Clase que contiene las métricas generadas por cada generación
-
-    Atributos
-    ---------
-    metricas : list[MetricasGen]
-        La totalidad de las métricas generadas por cada generación
-    agenda : #TODO
-        La mejor agenda seleccionada por el algoritmo
-    cumplimiento_requisitos : #TODO
-    """
-
-    metricas: list[MetricasGen]
-    agenda: bool
-    cumplimiento_requisitos: bool
+# Para tomar las mejores / la mejor agenda, se puede sacar de la última generación en vez de
+# guardarse por aparte
+type ReporteSalida = list[MetricasGen]
+"""
+Contiene las métricas generadas por todas las generaciones.
+"""
