@@ -13,13 +13,29 @@ class Equipo(Enum):
     Se utiliza para la definición del equipo que posee una sala, el equipo de uso compartido y
     la definición de requerimientos de equipo por evento
     """
+
     PROYECTOR = "Proyector"
     MICROFONO = "Microfono"
     BOCINAS = "Bocinas"
     PANTALLA = "Pantalla"
+    PIZARRON = "Pizarrón"
 
 
 class Sala(TypedDict):
+    """
+    Clase que representa una sala dentro del espacio
+
+    ATRIBUTOS
+    ---
+    id: str
+        Identificador de la sala
+    tamano: RoomSize
+        Tamaño de la sala
+    capacidad_maxima: int
+        Cantidad máxima de personas que puede albergar
+    equipo: list[Equipo]
+        Lista del equipo con el que dispone la sala
+    """
     id: str
     tamano: RoomSize
     capacidad_maxima: int
@@ -27,12 +43,41 @@ class Sala(TypedDict):
 
 
 class RequerimientosEvento(TypedDict):
+    """
+    Indica los requerimientos definidos por los organizadores de cada evento
+
+    ATRIBUTOS
+    ---
+    tamano_sala: RoomSize
+        Especifica el tamaño de sala preferido
+    antes_de: time | None
+        Especifica una hora límite para la realización de la reunión.
+        Si no se especifica una hora, el evento se podrá asignar a cualquier hora del día
+    equipo: list[Equipo]
+        Lista del equipo requerido para el evento
+    """
+
     tamano_sala: RoomSize
     antes_de: time | None
     equipo: list[Equipo]
 
 
 class Evento(TypedDict):
+    """
+    Clase que representa un evento
+
+    ATRIBUTOS
+    ---
+    id: str
+        Identificador del evento
+    personas: int
+        Cantidad de asistentes para el evento
+    duracion: time
+        Duración del evento
+    requerimientos: RequerimientosEvento
+        Conjunto de requerimientos del evento
+    """
+
     id: str
     personas: int
     duracion: time
@@ -52,7 +97,12 @@ class GAParams(TypedDict):
         Probabilidad de cruce entre genes.
         Debe de ser un valor entre 0.0 y 1.0
     mut_chance:float
-        Probabilidad de mutación
+        Probabilidad de mutación.
+        Debe de ser un valor entre 0.0 y 1.0
+    mut_chance:float
+        Probabilidad de que ocurra una mutación.
+        Debe de ser un valor entre 0.0 y 1.0
+    mut_chance:float
     elite_size: int
         Tamaño de la élite
     """
