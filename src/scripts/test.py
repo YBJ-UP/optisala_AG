@@ -5,9 +5,7 @@ from algorithm.core import ejecutar_algoritmo_genetico
 from model.algoritmo import PesosPenalizacion
 from model.entradas import Entrada, Equipo, TamanoSala
 from model.salidas import Agenda, ReporteSalida
-# Opcional: si deseas validar la entrada con tu módulo nuevo:
-# from validation.validadores import validar_entrada
-
+from algorithm.constants import PESOS_BASE
 
 def crear_entrada_prueba() -> Entrada:
     """Construye un escenario realista con contención de salas y equipo móvil."""
@@ -213,16 +211,7 @@ def crear_entrada_prueba() -> Entrada:
 
 def crear_pesos_prueba() -> PesosPenalizacion:
     """Define las ponderaciones de penalización duras y blandas."""
-    return {
-        "traslape_sala": 100.0,
-        "traslape_equipo": 90.0,
-        "sobrecupo": 80.0,
-        "fuera_de_horario": 80.0,
-        "incumplimiento_transicion": 60.0,
-        "equipo_faltante": 50.0,
-        "desperdicio_capacidad": 1.0,
-        "tamano_preferido": 10.0,
-    }
+    return PESOS_BASE.copy()
 
 
 def imprimir_resumen_evolucion(

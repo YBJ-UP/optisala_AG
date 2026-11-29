@@ -1,6 +1,25 @@
-from typing import TypedDict
-
+from typing import TypedDict, Literal
 from model.entradas import Entrada, Equipo
+
+type ClavePeso = Literal[
+    "traslape_sala",
+    "traslape_equipo",
+    "sobrecupo",
+    "fuera_de_horario",
+    "incumplimiento_transicion",
+    "equipo_faltante",
+    "desperdicio_capacidad",
+    "tamano_preferido",
+]
+
+# Pesos de las restricciones duras.
+PESOS_DUROS: tuple[ClavePeso, ...] = (
+    "traslape_sala",
+    "traslape_equipo",
+    "sobrecupo",
+    "fuera_de_horario",
+    "incumplimiento_transicion",
+)
 
 
 class PesosPenalizacion(TypedDict):

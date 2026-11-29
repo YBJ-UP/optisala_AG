@@ -1,8 +1,8 @@
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from typing import Any
-
+from typing import Any, cast
+from algorithm.constants import PESOS_BASE
 from algorithm.core import ejecutar_algoritmo_genetico
 from model.algoritmo import PesosPenalizacion
 from model.entradas import Equipo, TamanoSala
@@ -170,15 +170,8 @@ class OptiSalaApp(tk.Tk):
         frm_pesos.grid(row=0, column=2, sticky="nsew", padx=(8, 0))
 
         self.vars_pesos: dict[str, tk.StringVar] = {
-            "traslape_sala": tk.StringVar(value="100.0"),
-            "traslape_equipo": tk.StringVar(value="90.0"),
-            "sobrecupo": tk.StringVar(value="80.0"),
-            "fuera_de_horario": tk.StringVar(value="80.0"),
-            "incumplimiento_transicion": tk.StringVar(value="60.0"),
-            "equipo_faltante": tk.StringVar(value="50.0"),
-            "desperdicio_capacidad": tk.StringVar(value="1.0"),
-            "tamano_preferido": tk.StringVar(value="10.0"),
-        }
+                    clave: tk.StringVar(value=str(valor)) for clave, valor in PESOS_BASE.items()
+                }
         campos_pesos = [
             ("Traslape sala:", "traslape_sala"),
             ("Traslape equipo:", "traslape_equipo"),
@@ -693,23 +686,15 @@ class OptiSalaApp(tk.Tk):
         }
 
     def _recolectar_pesos(self) -> PesosPenalizacion:
-        try:
-            return {
-                "traslape_sala": float(self.vars_pesos["traslape_sala"].get()),
-                "traslape_equipo": float(self.vars_pesos["traslape_equipo"].get()),
-                "sobrecupo": float(self.vars_pesos["sobrecupo"].get()),
-                "fuera_de_horario": float(self.vars_pesos["fuera_de_horario"].get()),
-                "incumplimiento_transicion": float(
-                    self.vars_pesos["incumplimiento_transicion"].get()
-                ),
-                "equipo_faltante": float(self.vars_pesos["equipo_faltante"].get()),
-                "desperdicio_capacidad": float(
-                    self.vars_pesos["desperdicio_capacidad"].get()
-                ),
-                "tamano_preferido": float(self.vars_pesos["tamano_preferido"].get()),
-            }
-        except ValueError as err:
-            raise ValueError("Todos los pesos de penalización deben ser números válidos.") from err
+            pesos: dict[str, float] = {}
+            for clave, var in self.vars_pesos.items():
+                try:
+                    pesos[clave] = float(var.get())
+                except ValueError as err:
+                    raise ValueError(
+                        f"El peso '{clave}' debe ser un número válido (recibido: {var.get()!r})."
+                    ) from err
+            return cast(PesosPenalizacion, pesos)
 
     def _poblar_desde_dict(self, data: dict[str, Any]) -> None:
         for clave in ("hora_inicio", "hora_fin", "duracion_bloque", "t_reunion"):
@@ -729,9 +714,9 @@ class OptiSalaApp(tk.Tk):
         self._refrescar_tabla_equipo()
         self._refrescar_tabla_eventos()
 
-    # ------------------------------------------------------------------
+
     # Acciones principales: JSON y ejecución del AG
-    # ------------------------------------------------------------------
+
     def _accion_cargar_json(self) -> None:
         ruta = filedialog.askopenfilename(
             title="Seleccionar archivo de configuración JSON",
@@ -819,9 +804,9 @@ class OptiSalaApp(tk.Tk):
         self.var_estado.set("Error durante la ejecución.")
         messagebox.showerror("Error en el Algoritmo Genético", mensaje)
 
-    # ------------------------------------------------------------------
+
     # Visualización de Resultados y Tabla de Horarios
-    # ------------------------------------------------------------------
+
     def _on_cambio_slider_gen(self, _valor: str) -> None:
         self._actualizar_vista_resultados()
 

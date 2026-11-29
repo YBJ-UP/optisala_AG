@@ -1,7 +1,8 @@
 from collections.abc import Mapping, Sequence
 from datetime import time, timedelta
 import math
-from typing import Any
+from typing import Any, cast
+from model.algoritmo import PesosPenalizacion, PESOS_DUROS
 
 from model.entradas import (
     Entrada,
@@ -222,6 +223,32 @@ def validar_entrada(entrada: Entrada, modo_borrador: bool = False) -> None:
             duracion_bloque=entrada["duracion_bloque"],
             capacidad_max_global=capacidad_max_global,
             errores=errores,
+        )
+
+    if errores:
+        raise ErrorValidacion(errores)
+
+
+def validar_pesos(pesos: PesosPenalizacion) -> None:
+    """Valida los pesos de penalización del fitness.
+
+    Cada peso debe ser un número finito mayor o igual a 0, y al menos un peso de
+    restricción dura debe ser mayor a 0 (si todos fueran 0, los conflictos no costarían nada).
+    """
+    errores: list[str] = []
+    valores = cast(Mapping[str, float], pesos)
+
+    for nombre, valor in valores.items():
+        if not math.isfinite(valor) or valor < 0:
+            errores.append(
+                f"El peso '{nombre}' debe ser un número finito mayor o igual a 0 "
+                f"(recibido: {valor})."
+            )
+
+    if not any(valores[n] > 0 for n in PESOS_DUROS):
+        errores.append(
+            "Al menos un peso de restricción dura (traslapes, sobrecupo, horario o "
+            "transición) debe ser mayor a 0."
         )
 
     if errores:

@@ -1,18 +1,9 @@
 import math
 from datetime import timedelta
 
-from model.algoritmo import ContextoAG, EventoDiscreto, PesosPenalizacion
+from model.algoritmo import ContextoAG, EventoDiscreto, PesosPenalizacion, PESOS_DUROS
 from model.entradas import Entrada, Equipo, Evento, Sala
 from utils.tiempo import hora_a_timedelta, techo_div, ventana_bloques
-
-_PESOS_DUROS = (
-    "traslape_sala",
-    "traslape_equipo",
-    "sobrecupo",
-    "fuera_de_horario",
-    "incumplimiento_transicion",
-)
-
 
 def _calcular_multiplicador(entrada: Entrada, pesos: PesosPenalizacion) -> float:
     """Factor que escala lo duro para que domine cualquier ganancia blanda.
@@ -25,7 +16,7 @@ def _calcular_multiplicador(entrada: Entrada, pesos: PesosPenalizacion) -> float
         + pesos["tamano_preferido"]
         for ev in entrada["solicitudes"]
     )
-    w_min = min((pesos[k] for k in _PESOS_DUROS if pesos[k] > 0), default=1.0)
+    w_min = min((pesos[k] for k in PESOS_DUROS if pesos[k] > 0), default=1.0)
     return math.ceil(blanda_max / w_min) + 1
 
 
