@@ -15,7 +15,7 @@ class Equipo(Enum):
     """
 
     PROYECTOR = "Proyector"
-    MICROFONO = "Microfono"
+    MICROFONO = "Micrófono"
     BOCINAS = "Bocinas"
     PANTALLA = "Pantalla"
     PIZARRON = "Pizarrón"
@@ -40,19 +40,16 @@ class EquipoCompartido(TypedDict):
 
 
 class Sala(TypedDict):
-    """
-    Clase que representa una sala dentro del espacio.
+    """Clase que representa una sala dentro del espacio.
 
     Atributos
     ---------
-    id: str
+    id : str
         Identificador de la sala.
     tamano: TamanoSala
         Tamaño de la sala.
-    capacidad_maxima: int
-        Cantidad máxima de personas que puede albergar.
     equipo: set[Equipo]
-        Lista del equipo con el que dispone la sala.
+        Conjunto del equipo con el que dispone la sala.
     """
     id: str
     tamano: TamanoSala
@@ -60,8 +57,7 @@ class Sala(TypedDict):
 
 
 class RequerimientosEvento(TypedDict):
-    """
-    Indica los requerimientos definidos por los organizadores de cada evento.
+    """Indica los requerimientos definidos por los organizadores de cada evento.
 
     Atributos
     ---------
@@ -75,7 +71,7 @@ class RequerimientosEvento(TypedDict):
     despues_de : time, opcional
         Especifica una hora antes de la cual una reunión NO puede empezar.
         Si no se especifica, el evento podrá asignarse a cualquier hora del día dentro del
-        horario de trabajo del espacio
+        horario de trabajo del espacio.
     equipo : set[Equipo]
         Lista del equipo requerido para el evento.
     """
@@ -87,8 +83,7 @@ class RequerimientosEvento(TypedDict):
 
 
 class Evento(TypedDict):
-    """
-    Clase que representa un evento.
+    """Clase que representa un evento.
 
     Atributos
     ---------
@@ -142,11 +137,11 @@ class Entrada(TypedDict):
 
     Atributos
     ---------
-    solicitudes : set[Evento]
+    solicitudes : list[Evento]
         Contiene las solicitudes para el uso del espacio que se realizaron.
-    salas : set[Sala]
+    salas : list[Sala]
         Contiene la totalidad de las salas disponibles en el espacio.
-    equipo_compartido : set[Equipo]
+    equipo_compartido : list[EquipoCompartido]
         Contiene la totalidad del equipo de uso compartido del espacio.
     ga_params : ParametrosAG
         Contiene los hiperparámetros del algoritmo genético.
@@ -160,9 +155,9 @@ class Entrada(TypedDict):
         Un evento no puede ser asignado si ocurre o acaba después de esta hora.
     """
 
-    solicitudes: set[Evento]
-    salas: set[Sala]
-    equipo_compartido: set[EquipoCompartido]
+    solicitudes: list[Evento]
+    salas: list[Sala]
+    equipo_compartido: list[EquipoCompartido]
     ga_params: ParametrosAG
     t_reunion: timedelta
     hora_inicio: time

@@ -5,8 +5,7 @@ from model.entradas import EquipoCompartido, Sala
 
 
 class Reunion(TypedDict):
-    """
-    Clase que representa una reunión ya agendada.
+    """Clase que representa una reunión ya agendada.
 
     Atributos
     ---------
@@ -18,7 +17,7 @@ class Reunion(TypedDict):
         Hora en la que el evento finaliza.
     sala : Sala
         Sala en la que el evento se agendó. Sirve para obtener el equipo fijo utilizado.
-    equipo_prestado : set[EquipoCompartido]
+    equipo_prestado : list[EquipoCompartido]
         Listado del equipo de uso compartido utilizado en esta reunión.
     """
 
@@ -26,16 +25,15 @@ class Reunion(TypedDict):
     hora_inicio: time
     hora_fin: time
     sala: Sala
-    equipo_prestado: set[EquipoCompartido]
+    equipo_prestado: list[EquipoCompartido]
 
 
 class Agenda(TypedDict):
-    """
-    Clase que representa una agenda generada por el algoritmo.
+    """Clase que representa una agenda generada por el algoritmo.
 
     Atributos
     ---------
-    reuniones : set[Reunion]
+    reuniones : list[Reunion]
         Reuniones acomodadas por el algoritmo.
     cumplimiento_requisitos : float
         Porcentaje que indica cuántos de los requisitos se cumplieron. Valor en [0.0, 1.0].
@@ -47,7 +45,7 @@ class Agenda(TypedDict):
         Cantidad de conflictos de horarios que se resolvieron en esta agenda.
     """
 
-    reuniones: set[Reunion] # Uso de set para asegurar que no hayan repetidos
+    reuniones: list[Reunion] # Uso de list para asegurar que no hayan repetidos
     cumplimiento_requisitos: float
     fitness: float
     ocupacion_salas: float
@@ -58,10 +56,8 @@ class Agenda(TypedDict):
 # 1. El algoritmo hace lo suyo en una generación
 # 2. El algoritmo saca los n peores y mejores, así como el promedio
 # 3. El algoritmo los convierte en un objeto MetricasGen y lo añade en un arreglo de Salida
-#TODO Definir los structs de lo que falta, lo que está marcado como bool
 class MetricasGen(TypedDict):
-    """
-    Clase que representa las métricas obtenidas de UNA generación.
+    """Clase que representa las métricas obtenidas de UNA generación.
 
     Esta clase almacena las n mejores y peores agendas. El valor de n se define en los datos de
     entrada dentro de ParametrosAG como guardar_n.
@@ -96,6 +92,4 @@ class MetricasGen(TypedDict):
 # Para tomar las mejores / la mejor agenda, se puede sacar de la última generación en vez de
 # guardarse por aparte
 type ReporteSalida = list[MetricasGen]
-"""
-Contiene las métricas generadas por todas las generaciones.
-"""
+"""Contiene las métricas generadas por todas las generaciones. """
