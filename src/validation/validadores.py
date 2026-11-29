@@ -48,9 +48,9 @@ def validar_rango(
     campo: str,
     errores: list[str],
 ) -> None:
-    if not (minimo <= valor <= maximo):
+    if not math.isfinite(valor) or not (minimo <= valor <= maximo):
         errores.append(
-            f"'{campo}' debe estar entre {minimo} y {maximo} (recibido: {valor})."
+            f"'{campo}' debe ser un número finito entre {minimo} y {maximo} (recibido: {valor})."
         )
 
 

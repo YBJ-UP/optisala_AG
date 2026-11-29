@@ -71,7 +71,7 @@ def _parse_time(valor: str | time | None) -> time | None:
     if not limpio:
         return None
 
-    for formato in ("%H:%M", "%H:%M:%S"):
+    for formato in ("%H:%M"):
         try:
             return datetime.strptime(limpio, formato).time()
         except ValueError:
@@ -79,6 +79,14 @@ def _parse_time(valor: str | time | None) -> time | None:
 
     raise ValueError(f"Formato de hora inválido: '{valor}'. Se esperaba 'HH:MM' o 'HH:MM:SS'.")
 
+def _parse_id(valor: Any, campo: str) -> str:
+    """Exige que el id sea una cadena de texto no vacía."""
+    if not isinstance(valor, str):
+        raise ValueError(f"El campo '{campo}' debe ser texto (recibido: {valor!r}).")
+    limpio = valor.strip()
+    if not limpio:
+        raise ValueError(f"El campo '{campo}' no puede estar vacío.")
+    return limpio
 
 def _format_time(valor: time | None) -> str | None:
     """Convierte datetime.time a 'HH:MM' (o 'HH:MM:SS' si incluye segundos)."""
@@ -192,7 +200,7 @@ def dict_a_entrada(
     try:
         salas: list[Sala] = [
             Sala(
-                id=str(s["id"]).strip(),
+                id=_parse_id(s["id"], f"salas[{id}].id"),
                 tamano=_parse_tamano(s["tamano"]),
                 equipo={_parse_equipo(eq) for eq in s.get("equipo", [])},
             )
@@ -201,10 +209,10 @@ def dict_a_entrada(
 
         equipo_compartido: list[EquipoCompartido] = [
             EquipoCompartido(
-                id=str(ec["id"]).strip(),
+                id=_parse_id(ec["id"], f"equipo_compartido[{id}].id"),
                 equipo=_parse_equipo(ec["equipo"]),
             )
-            for ec in raw.get("equipo_compartido", [])
+            for id, ec in enumerate(raw.get("equipo_compartido", []))
         ]
 
         solicitudes: list[Evento] = []
@@ -218,7 +226,7 @@ def dict_a_entrada(
             )
             solicitudes.append(
                 Evento(
-                    id=str(ev["id"]).strip(),
+                    id=_parse_id(ev["id"], f"solicitudes[{id}].id"),
                     personas=_parse_entero(ev["personas"], f"solicitudes[{idx}].personas"),
                     duracion=_parse_timedelta(ev["duracion"], f"solicitudes[{idx}].duracion"),
                     requerimientos=requerimientos,
@@ -247,7 +255,7 @@ def dict_a_entrada(
             salas=salas,
             equipo_compartido=equipo_compartido,
             ga_params=ga_params,
-            duracion_bloque=_parse_timedelta(raw["duracion_bloque"], "duracion_bloque")
+            duracion_bloque=parse_timedelta(raw["duracion_bloque"], "duracion_bloque"),
             t_reunion=_parse_timedelta(raw["t_reunion"], "t_reunion"),
             hora_inicio=hora_inicio,
             hora_fin=hora_fin,
