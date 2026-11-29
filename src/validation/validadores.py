@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 from datetime import time
+import math
 from typing import Any
-
 
 from src.model.entradas import (
     Entrada,
@@ -21,21 +21,23 @@ class ErrorValidacion(Exception):
         super().__init__(mensaje)
 
 
-# validacion de primitivos
+# Validadores de primitivos
 def _segundos_del_dia(t: time) -> int:
     """Convierte un objeto time a segundos transcurridos desde las 00:00:00."""
     return t.hour * 3600 + t.minute * 60 + t.second
 
 
 def validar_texto_no_vacio(valor: str, campo: str, errores: list[str]) -> None:
-    if not valor or not valor.strip():
+    if not isinstance(valor, str) or not valor.strip():
         errores.append(f"El campo '{campo}' no puede estar vacío.")
 
 
 def validar_numero_positivo(
     valor: int | float, campo: str, errores: list[str], permitir_cero: bool = False
 ) -> None:
-    if permitir_cero and valor < 0:
+    if not math.isfinite(valor):
+        errores.append(f"'{campo}' debe ser un número finito (recibido: {valor}).")
+    elif permitir_cero and valor < 0:
         errores.append(f"'{campo}' debe ser mayor o igual a 0 (recibido: {valor}).")
     elif not permitir_cero and valor <= 0:
         errores.append(f"'{campo}' debe ser mayor a 0 (recibido: {valor}).")
@@ -60,18 +62,19 @@ def validar_ids_unicos(
     """Verifica que no existan identificadores duplicados en una lista de registros."""
     vistos: set[str] = set()
     for item in elementos:
-        item_id = str(item.get("id", ""))
+        raw_id = item.get("id")
+        if not isinstance(raw_id, str):
+            continue
+        item_id = raw_id.strip()
         if item_id in vistos:
             errores.append(f"ID duplicado '{item_id}' en {nombre_coleccion}.")
         vistos.add(item_id)
 
 
-# validadores especificos
+# Validadores específicos
 def validar_sala(sala: Sala, errores: list[str]) -> None:
     prefijo = f"Sala '{sala.get('id', 'SIN_ID')}'"
     validar_texto_no_vacio(sala["id"], f"{prefijo} -> id", errores)
-    # La capacidad de la sala la define su tamaño (sala["tamano"].value), por lo que
-    # no hay un campo de capacidad que validar.
 
 
 def validar_equipo_compartido(item: EquipoCompartido, errores: list[str]) -> None:
@@ -123,27 +126,28 @@ def validar_evento(
             f"solo admite {capacidad_max_global}."
         )
 
-    # Validar ventana horaria efectiva del evento dentro del horario del espacio
-    inicio_efectivo = max(
-        _segundos_del_dia(hora_inicio_espacio),
-        _segundos_del_dia(req["despues_de"]) if req["despues_de"] else 0,
-    )
-    fin_efectivo = min(
-        _segundos_del_dia(hora_fin_espacio),
-        _segundos_del_dia(req["antes_de"]) if req["antes_de"] else 86400,
-    )
-
     if req["despues_de"] and req["antes_de"] and req["despues_de"] >= req["antes_de"]:
         errores.append(
             f"{prefijo}: 'despues_de' ({req['despues_de']}) debe ser menor que "
             f"'antes_de' ({req['antes_de']})."
         )
-    elif (fin_efectivo - inicio_efectivo) < duracion_seg:
-        errores.append(
-            f"{prefijo}: la duración ({duracion_seg // 60} min) no cabe en la ventana "
-            f"horaria disponible del evento."
-        )
+        return
 
+    # Solo evaluar ajuste de ventana si la jornada del espacio es válida
+    if hora_inicio_espacio < hora_fin_espacio and duracion_seg > 0:
+        inicio_efectivo = max(
+            _segundos_del_dia(hora_inicio_espacio),
+            _segundos_del_dia(req["despues_de"]) if req["despues_de"] else 0,
+        )
+        fin_efectivo = min(
+            _segundos_del_dia(hora_fin_espacio),
+            _segundos_del_dia(req["antes_de"]) if req["antes_de"] else 86400,
+        )
+        if (fin_efectivo - inicio_efectivo) < duracion_seg:
+            errores.append(
+                f"{prefijo}: la duración ({duracion_seg // 60} min) no cabe en la ventana "
+                f"horaria disponible del evento."
+            )
 
 
 def validar_entrada(entrada: Entrada, modo_borrador: bool = False) -> None:
@@ -160,7 +164,13 @@ def validar_entrada(entrada: Entrada, modo_borrador: bool = False) -> None:
     """
     errores: list[str] = []
 
-    # 1. Horario general y tiempo entre reuniones
+    duracion_bloque_seg = int(entrada["duracion_bloque"].total_seconds())
+    t_reunion_seg = int(entrada["t_reunion"].total_seconds())
+
+    validar_numero_positivo(duracion_bloque_seg, "duracion_bloque", errores)
+    validar_numero_positivo(t_reunion_seg, "t_reunion", errores, permitir_cero=True)
+
+    # 1. Horario general y relación con bloques/transición
     if entrada["hora_inicio"] >= entrada["hora_fin"]:
         errores.append(
             f"'hora_inicio' ({entrada['hora_inicio']}) debe ser anterior a "
@@ -170,18 +180,16 @@ def validar_entrada(entrada: Entrada, modo_borrador: bool = False) -> None:
         jornada_seg = _segundos_del_dia(entrada["hora_fin"]) - _segundos_del_dia(
             entrada["hora_inicio"]
         )
-        if entrada["t_reunion"].total_seconds() >= jornada_seg:
+        if duracion_bloque_seg > 0 and duracion_bloque_seg > jornada_seg:
+            errores.append(
+                "'duracion_bloque' no puede ser mayor que la duración de la jornada "
+                f"({jornada_seg // 60} min)."
+            )
+        if t_reunion_seg >= jornada_seg:
             errores.append(
                 "'t_reunion' debe ser menor que la duración de la jornada "
                 f"({jornada_seg // 60} min)."
             )
-
-    validar_numero_positivo(
-        entrada["t_reunion"].total_seconds(),
-        "t_reunion",
-        errores,
-        permitir_cero=True,
-    )
 
     # 2. Parámetros del Algoritmo Genético
     validar_parametros_ag(entrada["ga_params"], errores)
