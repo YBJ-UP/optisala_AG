@@ -37,9 +37,7 @@ class OptiSalaApp(tk.Tk):
         self._construir_cuaderno_principal()
         self._cargar_datos_ejemplo()
 
-    # ------------------------------------------------------------------
     # Configuración visual
-    # ------------------------------------------------------------------
     def _configurar_estilos(self) -> None:
         style = ttk.Style(self)
         if "clam" in style.theme_names():
@@ -94,9 +92,7 @@ class OptiSalaApp(tk.Tk):
         self._construir_tab_configuracion()
         self._construir_tab_resultados()
 
-    # ------------------------------------------------------------------
     # Pestaña 1: Configuración (Entrada + Parámetros AG + Pesos)
-    # ------------------------------------------------------------------
     def _construir_tab_configuracion(self) -> None:
         sub_nb = ttk.Notebook(self.tab_config)
         sub_nb.pack(fill=tk.BOTH, expand=True)
@@ -385,9 +381,7 @@ class OptiSalaApp(tk.Tk):
         self.tree_eventos.pack(fill=tk.BOTH, expand=True)
         self.tree_eventos.bind("<<TreeviewSelect>>", self._seleccionar_evento_tabla)
 
-    # ------------------------------------------------------------------
     # Pestaña 2: Resultados y Tabla de Horarios
-    # ------------------------------------------------------------------
     def _construir_tab_resultados(self) -> None:
         # Panel superior: Tarjetas de KPIs de la agenda seleccionada
         frm_kpis = ttk.Frame(self.tab_resultados)
@@ -514,9 +508,9 @@ class OptiSalaApp(tk.Tk):
         self.tree_horarios.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         scroll_y.pack(side=tk.RIGHT, fill=tk.Y)
 
-    # ------------------------------------------------------------------
+
     # Gestión de colecciones en formularios (Salas, Equipo, Solicitudes)
-    # ------------------------------------------------------------------
+
     def _guardar_sala(self) -> None:
         sala_id = self.var_sala_id.get().strip()
         if not sala_id:
@@ -683,9 +677,9 @@ class OptiSalaApp(tk.Tk):
                 ),
             )
 
-    # ------------------------------------------------------------------
+
     # Serialización hacia / desde parseo.py
-    # ------------------------------------------------------------------
+
     def _recolectar_raw_dict(self) -> dict[str, Any]:
         return {
             "hora_inicio": self.vars_general["hora_inicio"].get(),

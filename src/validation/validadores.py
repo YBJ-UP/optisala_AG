@@ -89,8 +89,8 @@ def validar_parametros_ag(params: ParametrosAG, errores: list[str]) -> None:
     validar_rango(params["mut_chance"], 0.0, 1.0, "ga_params.mut_chance", errores)
     validar_rango(
         params["elite_size"],
-        0,
-        max(0, params["population_size"] - 1),
+        1,
+        max(1, params["population_size"] - 1),
         "ga_params.elite_size",
         errores,
     )
