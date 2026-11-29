@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from datetime import time
+from datetime import time, timedelta
 import math
 from typing import Any
 
@@ -10,6 +10,7 @@ from model.entradas import (
     ParametrosAG,
     Sala,
 )
+from utils.tiempo import ventana_bloques
 
 
 class ErrorValidacion(Exception):
@@ -102,10 +103,12 @@ def validar_parametros_ag(params: ParametrosAG, errores: list[str]) -> None:
     )
 
 
+
 def validar_evento(
     evento: Evento,
     hora_inicio_espacio: time,
     hora_fin_espacio: time,
+    duracion_bloque: timedelta,
     capacidad_max_global: int,
     errores: list[str],
 ) -> None:
@@ -119,7 +122,6 @@ def validar_evento(
     if duracion_seg <= 0:
         errores.append(f"{prefijo}: la duración debe ser mayor a 0 minutos.")
 
-    # Validar que exista al menos una sala con capacidad suficiente
     if capacidad_max_global > 0 and evento["personas"] > capacidad_max_global:
         errores.append(
             f"{prefijo}: requiere {evento['personas']} personas, pero la sala más grande "
@@ -133,19 +135,16 @@ def validar_evento(
         )
         return
 
-    # Solo evaluar ajuste de ventana si la jornada del espacio es válida
-    if hora_inicio_espacio < hora_fin_espacio and duracion_seg > 0:
-        inicio_efectivo = max(
-            _segundos_del_dia(hora_inicio_espacio),
-            _segundos_del_dia(req["despues_de"]) if req["despues_de"] else 0,
+    # Misma discretización que usa el algoritmo
+    if hora_inicio_espacio < hora_fin_espacio and duracion_bloque > timedelta(0) and duracion_seg > 0:
+        _, b_min, b_max = ventana_bloques(
+            hora_inicio_espacio, hora_fin_espacio, duracion_bloque,
+            evento["duracion"], req["despues_de"], req["antes_de"],
         )
-        fin_efectivo = min(
-            _segundos_del_dia(hora_fin_espacio),
-            _segundos_del_dia(req["antes_de"]) if req["antes_de"] else 86400,
-        )
-        if (fin_efectivo - inicio_efectivo) < duracion_seg:
+        if b_min > b_max or b_max < 0:
             errores.append(
-                f"{prefijo}: la duración ({duracion_seg // 60} min) no cabe en la ventana "
+                f"{prefijo}: la duración ({duracion_seg // 60} min, redondeada a bloques de "
+                f"{int(duracion_bloque.total_seconds()) // 60} min) no cabe en la ventana "
                 f"horaria disponible del evento."
             )
 
@@ -220,6 +219,7 @@ def validar_entrada(entrada: Entrada, modo_borrador: bool = False) -> None:
             evento,
             hora_inicio_espacio=entrada["hora_inicio"],
             hora_fin_espacio=entrada["hora_fin"],
+            duracion_bloque=entrada["duracion_bloque"],
             capacidad_max_global=capacidad_max_global,
             errores=errores,
         )

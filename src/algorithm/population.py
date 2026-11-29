@@ -34,7 +34,7 @@ def _clonar_gen(gen: Gen) -> Gen:
 def _seleccionar_equipos_moviles(
     evento: Evento,
     sala: Sala,
-    equipo_compartido: list[EquipoCompartido],
+    contexto: ContextoAG,
     rng: random.Random,
 ) -> set[int]:
     """Asigna equipo móvil solo para cubrir los faltantes de la sala elegida.
@@ -45,8 +45,8 @@ def _seleccionar_equipos_moviles(
         Evento que solicita el equipamiento.
     sala : Sala
         Sala asignada al evento.
-    equipo_compartido : list[EquipoCompartido]
-        Inventario de unidades físicas de equipo portátil disponibles.
+    contexto : ContextoAG
+        Contexto del algoritmo genético
     rng : random.Random
         Generador de números aleatorios.
 
@@ -56,19 +56,11 @@ def _seleccionar_equipos_moviles(
         Índices de las unidades compartidas asignadas al evento.
     """
     faltantes = evento["requerimientos"]["equipo"] - sala["equipo"]
-    if not faltantes or not equipo_compartido:
-        return set()
-
     asignados: set[int] = set()
-    for tipo_requerido in faltantes:
-        candidatos = [
-            idx
-            for idx, unidad in enumerate(equipo_compartido)
-            if unidad["equipo"] == tipo_requerido
-        ]
+    for tipo in sorted(faltantes, key=lambda e: e.name):
+        candidatos = contexto["unidades_por_tipo"].get(tipo)
         if candidatos:
             asignados.add(rng.choice(candidatos))
-
     return asignados
 
 
@@ -99,20 +91,31 @@ def _generar_gen_aleatorio(
     evento = entrada["solicitudes"][idx_evento]
     ev_disc = contexto["eventos_discretos"][idx_evento]
 
-    sala_idx = rng.randrange(len(salas))
+    sala_idx = rng.choice(ev_disc["salas_aptas"])
     bloque_inicio = rng.randint(ev_disc["bloque_min"], ev_disc["bloque_max"])
-    equipos_idx = _seleccionar_equipos_moviles(
-        evento=evento,
-        sala=salas[sala_idx],
-        equipo_compartido=entrada["equipo_compartido"],
-        rng=rng,
-    )
+    equipos_idx = _seleccionar_equipos_moviles(evento, salas[sala_idx], contexto, rng)
 
     return {
         "sala_idx": sala_idx,
         "bloque_inicio": bloque_inicio,
         "equipos_idx": equipos_idx,
     }
+
+
+def _hay_alternativas_equipo(faltantes: set, contexto: ContextoAG) -> bool:
+    """True si re-elegir unidades puede cambiar algo (hay >1 unidad de algún tipo faltante)."""
+    return any(len(contexto["unidades_por_tipo"].get(t, ())) > 1 for t in faltantes)
+
+
+def _mutar_bloque(actual: int, minimo: int, maximo: int, rng: random.Random) -> int:
+    """50 %: desplazamiento de ±1 bloque (ajuste fino); 50 %: salto uniforme."""
+    if rng.random() < 0.5:
+        vecinos = [b for b in (actual - 1, actual + 1) if minimo <= b <= maximo]
+        if vecinos:
+            return rng.choice(vecinos)
+    # Muestreo uniforme que excluye el valor actual (requiere minimo < maximo)
+    nuevo = rng.randint(minimo, maximo - 1)
+    return nuevo if nuevo < actual else nuevo + 1
 
 
 def inicializar_poblacion(
@@ -268,8 +271,6 @@ def mutar(
     entrada = contexto["entrada"]
     salas = entrada["salas"]
     solicitudes = entrada["solicitudes"]
-    equipo_compartido = entrada["equipo_compartido"]
-    eventos_discretos = contexto["eventos_discretos"]
     prob_mut = entrada["ga_params"]["mut_chance"]
 
     mutado: Cromosoma = []
@@ -279,50 +280,38 @@ def mutar(
 
         if gen_rng.random() < prob_mut:
             evento = solicitudes[idx]
-            ev_disc = eventos_discretos[idx]
+            ev_disc = contexto["eventos_discretos"][idx]
             sala_actual = salas[nuevo_gen["sala_idx"]]
             faltantes = evento["requerimientos"]["equipo"] - sala_actual["equipo"]
+            otras_salas = [i for i in ev_disc["salas_aptas"] if i != nuevo_gen["sala_idx"]]
 
             opciones: list[str] = []
-            if len(salas) > 1:
+            if otras_salas:
                 opciones.append("sala")
             if ev_disc["bloque_min"] < ev_disc["bloque_max"]:
                 opciones.append("bloque")
-            if faltantes and equipo_compartido:
+            if _hay_alternativas_equipo(faltantes, contexto):
                 opciones.append("equipos")
 
             if opciones:
                 campo = gen_rng.choice(opciones)
 
                 if campo == "sala":
-                    otras_salas = [
-                        i for i in range(len(salas)) if i != nuevo_gen["sala_idx"]
-                    ]
                     nueva_sala_idx = gen_rng.choice(otras_salas)
                     nuevo_gen["sala_idx"] = nueva_sala_idx
-                    # Recalcula Ei para que sea coherente con la nueva sala
                     nuevo_gen["equipos_idx"] = _seleccionar_equipos_moviles(
-                        evento=evento,
-                        sala=salas[nueva_sala_idx],
-                        equipo_compartido=equipo_compartido,
-                        rng=gen_rng,
+                        evento, salas[nueva_sala_idx], contexto, gen_rng
                     )
-
                 elif campo == "bloque":
-                    nuevo_bloque = nuevo_gen["bloque_inicio"]
-                    while nuevo_bloque == nuevo_gen["bloque_inicio"]:
-                        nuevo_bloque = gen_rng.randint(
-                            ev_disc["bloque_min"],
-                            ev_disc["bloque_max"],
-                        )
-                    nuevo_gen["bloque_inicio"] = nuevo_bloque
-
-                elif campo == "equipos":
+                    nuevo_gen["bloque_inicio"] = _mutar_bloque(
+                        nuevo_gen["bloque_inicio"],
+                        ev_disc["bloque_min"],
+                        ev_disc["bloque_max"],
+                        gen_rng,
+                    )
+                else:  # "equipos"
                     nuevo_gen["equipos_idx"] = _seleccionar_equipos_moviles(
-                        evento=evento,
-                        sala=sala_actual,
-                        equipo_compartido=equipo_compartido,
-                        rng=gen_rng,
+                        evento, sala_actual, contexto, gen_rng
                     )
 
         mutado.append(nuevo_gen)
