@@ -281,7 +281,10 @@ def imprimir_agenda(agenda: Agenda, conflictos_iniciales: int | None = None) -> 
     """Imprime la agenda óptima en formato tabular ordenado cronológicamente."""
     print("\nMEJOR AGENDA ENCONTRADA")
 
-    info_conflictos = f"Conflictos restantes: {agenda['conflictos']}"
+    info_conflictos = (
+        f"Conflictos restantes: {agenda['conflictos']} "
+        f"(resueltos vs. promedio gen 0: {agenda['conflictos_resueltos']})"
+    )
     if conflictos_iniciales is not None:
         resueltos = conflictos_iniciales - agenda["conflictos"]
         info_conflictos += f" (Resueltos: {resueltos})"

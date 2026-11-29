@@ -1,6 +1,6 @@
 from typing import TypedDict
 
-from model.entradas import Entrada
+from model.entradas import Entrada, Equipo
 
 
 class PesosPenalizacion(TypedDict):
@@ -9,16 +9,15 @@ class PesosPenalizacion(TypedDict):
     Atributos
     ---------
     traslape_sala : float
-        Penalización dura por cada par de reuniones que chocan en una sala.
+        Penalización dura por cada BLOQUE en que dos reuniones chocan en una sala.
     traslape_equipo : float
-        Penalización dura por asignar el mismo equipo móvil simultáneamente.
+        Penalización dura por cada BLOQUE de uso simultáneo del mismo equipo móvil.
     sobrecupo : float
-        Penalización dura por exceder la capacidad máxima de la sala.
-    fuera_de_horario : float
-        Penalización dura por exceder el horario de cierre o la ventana
-        horaria solicitada (antes_de / despues_de).
+        Penalización dura por reunión con más asistentes que el aforo. Se
+        escala con el exceso relativo: peso * (1 + exceso / capacidad).
     incumplimiento_transicion : float
-        Penalización por no respetar el margen de desalojo entre reuniones.
+        Penalización dura por cada BLOQUE que falta para completar el margen
+        de desalojo (también aplica al traslado de equipo móvil entre salas).
     equipo_faltante : float
         Penalización blanda por cada equipo requerido que no se cubrió.
     desperdicio_capacidad : float
@@ -103,6 +102,9 @@ class DetalleEvaluacion(TypedDict):
     tasa_satisfaccion_equipo: float
     cumplimiento_requisitos: float
     ocupacion_salas: float
+    requisitos_por_evento: list[float]   # cumplimiento [0,1] por evento (mismo orden que solicitudes)
+    penalizacion_dura: float
+    penalizacion_blanda: float
 
 
 class Individuo(TypedDict):
@@ -146,6 +148,8 @@ class EventoDiscreto(TypedDict):
     duracion_bloques: int
     bloque_min: int
     bloque_max: int
+    margen_bloques: int        # bloques extra de transición tras el evento
+    salas_aptas: list[int]     # índices de salas con aforo suficiente
 
 
 class ContextoAG(TypedDict):
@@ -159,8 +163,6 @@ class ContextoAG(TypedDict):
         Pesos aplicados en la función de aptitud.
     total_bloques : int
         Número total de bloques disponibles en la jornada laboral.
-    bloques_transicion : int
-        Cantidad de bloques requeridos como margen entre reuniones.
     eventos_discretos : list[EventoDiscreto]
         Límites y duraciones precalculadas para cada solicitud.
     """
@@ -168,5 +170,7 @@ class ContextoAG(TypedDict):
     entrada: Entrada
     pesos: PesosPenalizacion
     total_bloques: int
-    bloques_transicion: int
     eventos_discretos: list[EventoDiscreto]
+    multiplicador_duras: float                       # hace que lo duro domine lo blando
+    cota_fitness: float                              # techo teórico del fitness
+    unidades_por_tipo: dict[Equipo, list[int]]       # índices de equipo compartido por tipo

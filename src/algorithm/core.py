@@ -14,9 +14,11 @@ from model.algoritmo import (
     Individuo,
     PesosPenalizacion,
     Poblacion,
+    Cromosoma
 )
 from model.entradas import Entrada
 from model.salidas import Agenda, MetricasGen, ReporteSalida, Reunion
+from validation.validadores import validar_entrada
 
 
 def _bloque_a_hora(
@@ -111,43 +113,42 @@ def individuo_a_agenda(
     salas = entrada["salas"]
     equipo_compartido = entrada["equipo_compartido"]
     duracion_bloque = entrada["duracion_bloque"]
+    ev = individuo["evaluacion"]
 
     reuniones: list[Reunion] = []
-    for gen, evento in zip(individuo["cromosoma"], entrada["solicitudes"]):
-        hora_inicio = _bloque_a_hora(
-            entrada["hora_inicio"],
-            gen["bloque_inicio"],
-            duracion_bloque,
-        )
+    for idx, (gen, evento) in enumerate(zip(individuo["cromosoma"], entrada["solicitudes"])):
+        hora_inicio = _bloque_a_hora(entrada["hora_inicio"], gen["bloque_inicio"], duracion_bloque)
         hora_fin = _sumar_duracion(hora_inicio, evento["duracion"])
-        equipo_prestado = [
-            equipo_compartido[idx] for idx in sorted(gen["equipos_idx"])
-        ]
-
         reuniones.append(
             {
                 "id": evento["id"],
                 "hora_inicio": hora_inicio,
                 "hora_fin": hora_fin,
                 "sala": salas[gen["sala_idx"]],
-                "equipo_prestado": equipo_prestado,
-                "requisitos_cumplidos": 0.0 #TODO Añadir medición de requisitos_cumplidos
+                "equipo_prestado": [equipo_compartido[i] for i in sorted(gen["equipos_idx"])],
+                "requisitos_cumplidos": ev["requisitos_por_evento"][idx],  # cierra el TODO
             }
         )
 
     reuniones.sort(key=lambda r: (r["hora_inicio"], r["sala"]["id"]))
 
-    ev = individuo["evaluacion"]
     conflictos_actuales = _contar_conflictos(individuo)
-    conflictos_resueltos = max(0, conflictos_base - conflictos_actuales)
-
     return {
         "reuniones": reuniones,
         "cumplimiento_requisitos": ev["cumplimiento_requisitos"],
         "fitness": individuo["fitness"],
         "ocupacion_salas": ev["ocupacion_salas"],
-        "conflictos": conflictos_resueltos,
+        "conflictos": conflictos_actuales,
+        "conflictos_resueltos": max(0, conflictos_base - conflictos_actuales),
     }
+
+
+def _clave_cromosoma(cromosoma: Cromosoma) -> tuple:
+    """Clave hashable para cachear evaluaciones de cromosomas idénticos."""
+    return tuple(
+        (g["sala_idx"], g["bloque_inicio"], tuple(sorted(g["equipos_idx"])))
+        for g in cromosoma
+    )
 
 
 def construir_metricas_gen(
@@ -210,70 +211,31 @@ def construir_metricas_gen(
     }
 
 
-def _validar_hiperparametros(entrada: Entrada) -> None:
-    """Valida que los hiperparámetros del AG sean coherentes antes de ejecutar.
-
-    Parámetros
-    ----------
-    entrada : Entrada
-        Datos de entrada que contienen ``ga_params``.
-
-    Excepciones
-    -----------
-    ValueError
-        Si algún hiperparámetro está fuera de su rango válido.
-    """
-    params = entrada["ga_params"]
-    if params["population_size"] < 2:
-        raise ValueError("population_size debe ser al menos 2.")
-    if params["max_gens"] < 1:
-        raise ValueError("max_gens debe ser al menos 1.")
-    if not (0.0 <= params["cross_chance"] <= 1.0):
-        raise ValueError("cross_chance debe estar en [0.0, 1.0].")
-    if not (0.0 <= params["mut_chance"] <= 1.0):
-        raise ValueError("mut_chance debe estar en [0.0, 1.0].")
-    if not (0 <= params["elite_size"] < params["population_size"]):
-        raise ValueError(
-            "elite_size debe estar en [0, population_size - 1]."
-        )
-    if params["guardar_n"] < 1:
-        raise ValueError("guardar_n debe ser al menos 1.")
-
-
 def ejecutar_algoritmo_genetico(
     entrada: Entrada,
     pesos: PesosPenalizacion,
     tam_torneo: int = 3,
     parada_temprana: bool = True,
     semilla: int | None = None,
+    paciencia: int | None = 50,
 ) -> ReporteSalida:
     """Ejecuta el ciclo evolutivo completo de OptiSala.
 
-    Genera la población inicial (generación 0) y ejecuta hasta ``max_gens``
-    generaciones aplicando elitismo, selección por torneo, cruce uniforme y
-    mutación por gen.
-
     Parámetros
     ----------
-    entrada : Entrada
-        Catálogo de salas, solicitudes de eventos, horarios e hiperparámetros.
-    pesos : PesosPenalizacion
-        Ponderaciones de las penalizaciones duras y blandas del fitness.
-    tam_torneo : int, opcional
-        Número de competidores en la selección por torneo. Por defecto es 3.
     parada_temprana : bool, opcional
-        Si es ``True``, detiene el algoritmo al alcanzar ``fitness == 1.0``
-        (agenda sin penalizaciones). Por defecto es ``True``.
-    semilla : int, opcional
-        Semilla aleatoria para reproducir resultados idénticos en pruebas.
+        Si es ``True``, se detiene al alcanzar la cota teórica de fitness
+        (``contexto['cota_fitness']``) o tras ``paciencia`` generaciones
+        sin mejorar el mejor fitness histórico.
+    paciencia : int | None, opcional
+        Generaciones sin mejora tolerables. ``None`` desactiva este criterio.
 
-    Retorna
-    -------
-    ReporteSalida
-        Lista de ``MetricasGen`` desde la generación 0 hasta la generación
-        final. La mejor agenda global está en ``reporte[-1]['mejores'][0]``.
+    Excepciones
+    -----------
+    ErrorValidacion
+        Si la entrada o los hiperparámetros no son válidos.
     """
-    _validar_hiperparametros(entrada)
+    validar_entrada(entrada)
 
     rng = random.Random(semilla)
     contexto = construir_contexto(entrada, pesos)
@@ -281,48 +243,52 @@ def ejecutar_algoritmo_genetico(
     tam_poblacion = params["population_size"]
     elite_size = params["elite_size"]
 
-    # Generación 0: población inicial
+    cache: dict[tuple, Individuo] = {}
+
+    def evaluar(cromosoma: Cromosoma) -> Individuo:
+        clave = _clave_cromosoma(cromosoma)
+        individuo = cache.get(clave)
+        if individuo is None:
+            individuo = evaluar_cromosoma(cromosoma, contexto)
+            cache[clave] = individuo
+        return individuo
+
     poblacion = inicializar_poblacion(contexto, rng)
     poblacion.sort(key=lambda ind: ind["fitness"], reverse=True)
 
-    # Línea base de conflictos promedio en la generación 0
     conflictos_base = round(
         sum(_contar_conflictos(ind) for ind in poblacion) / tam_poblacion
     )
+    reporte: ReporteSalida = [construir_metricas_gen(poblacion, contexto, conflictos_base)]
 
-    reporte: ReporteSalida = [
-        construir_metricas_gen(poblacion, contexto, conflictos_base)
-    ]
+    mejor_historico = poblacion[0]["fitness"]
+    sin_mejora = 0
 
     for _ in range(params["max_gens"]):
-        if parada_temprana and poblacion[0]["fitness"] >= 1.0:
-            break
+        if parada_temprana:
+            if mejor_historico >= contexto["cota_fitness"] * (1 - 1e-9):
+                break
+            if paciencia is not None and sin_mejora >= paciencia:
+                break
 
-        # 1. Elitismo: los mejores individuos pasan intactos
         nueva_poblacion: Poblacion = list(poblacion[:elite_size])
 
-        # 2. Reproducción hasta completar population_size
         while len(nueva_poblacion) < tam_poblacion:
             padre_a = seleccion_torneo(poblacion, tam_torneo, rng)
             padre_b = seleccion_torneo(poblacion, tam_torneo, rng)
+            crom_1, crom_2 = cruzar(padre_a, padre_b, contexto, rng)
 
-            crom_hijo_1, crom_hijo_2 = cruzar(padre_a, padre_b, contexto, rng)
-
-            crom_hijo_1 = mutar(crom_hijo_1, contexto, rng)
-            nueva_poblacion.append(evaluar_cromosoma(crom_hijo_1, contexto))
-
-            # Evita exceder tam_poblacion cuando (tam_poblacion - elite_size) es impar
+            nueva_poblacion.append(evaluar(mutar(crom_1, contexto, rng)))
             if len(nueva_poblacion) < tam_poblacion:
-                crom_hijo_2 = mutar(crom_hijo_2, contexto, rng)
-                nueva_poblacion.append(evaluar_cromosoma(crom_hijo_2, contexto))
+                nueva_poblacion.append(evaluar(mutar(crom_2, contexto, rng)))
 
-        poblacion = sorted(
-            nueva_poblacion,
-            key=lambda ind: ind["fitness"],
-            reverse=True,
-        )
-        reporte.append(
-            construir_metricas_gen(poblacion, contexto, conflictos_base)
-        )
+        poblacion = sorted(nueva_poblacion, key=lambda ind: ind["fitness"], reverse=True)
+        reporte.append(construir_metricas_gen(poblacion, contexto, conflictos_base))
+
+        if poblacion[0]["fitness"] > mejor_historico:
+            mejor_historico = poblacion[0]["fitness"]
+            sin_mejora = 0
+        else:
+            sin_mejora += 1
 
     return reporte

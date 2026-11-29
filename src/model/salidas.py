@@ -56,6 +56,7 @@ class Agenda(TypedDict):
     fitness: float
     ocupacion_salas: float
     conflictos: int
+    conflictos_resueltos: int
 
 
 # FLUJO ESPERADO (simplificado)
