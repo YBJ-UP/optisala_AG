@@ -19,6 +19,8 @@ class Reunion(TypedDict):
         Sala en la que el evento se agendó. Sirve para obtener el equipo fijo utilizado.
     equipo_prestado : list[EquipoCompartido]
         Listado del equipo de uso compartido utilizado en esta reunión.
+    requisitos_cumplidos : float
+        Porcentaje de los requisitos de la reunión que se cumplieron.
     """
 
     id: str
@@ -26,6 +28,7 @@ class Reunion(TypedDict):
     hora_fin: time
     sala: Sala
     equipo_prestado: list[EquipoCompartido]
+    requisitos_cumplidos: float
 
 
 class Agenda(TypedDict):
@@ -37,19 +40,22 @@ class Agenda(TypedDict):
         Reuniones acomodadas por el algoritmo.
     cumplimiento_requisitos : float
         Porcentaje que indica cuántos de los requisitos se cumplieron. Valor en [0.0, 1.0].
+        Se calcula a partir del porcentaje de requisitos_cumplidos por cada sala
     fitness : float
         Aptitud de la agenda.
     ocupacion_salas : float
         Porcentaje de las salas que se utilizan. Valor en [0.0, 1.0].
-    conflictos_resueltos : int
-        Cantidad de conflictos de horarios que se resolvieron en esta agenda.
+    conflictos : int
+        Cantidad de conflictos de horarios en la agenda.
+        Se compara la cantidad de conflictos de la primera generación con la de la última para
+        calcular los conflictos resueltos
     """
 
     reuniones: list[Reunion] # Uso de list para asegurar que no hayan repetidos
     cumplimiento_requisitos: float
     fitness: float
     ocupacion_salas: float
-    conflictos_resueltos: int
+    conflictos: int
 
 
 # FLUJO ESPERADO (simplificado)
