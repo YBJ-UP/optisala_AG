@@ -247,6 +247,7 @@ def dict_a_entrada(
             salas=salas,
             equipo_compartido=equipo_compartido,
             ga_params=ga_params,
+            duracion_bloque=_parse_timedelta(raw["duracion_bloque"], "duracion_bloque")
             t_reunion=_parse_timedelta(raw["t_reunion"], "t_reunion"),
             hora_inicio=hora_inicio,
             hora_fin=hora_fin,
