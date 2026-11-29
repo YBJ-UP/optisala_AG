@@ -398,14 +398,16 @@ class OptiSalaApp(tk.Tk):
             "cumplimiento": tk.StringVar(value="-"),
             "ocupacion": tk.StringVar(value="-"),
             "satisfaccion_gen": tk.StringVar(value="-"),
-            "conflictos": tk.StringVar(value="-"),
+            "conflictos_restantes": tk.StringVar(value="-"),
+            "conflictos_resueltos": tk.StringVar(value="-"),
         }
         tarjetas = [
             ("Fitness Agenda", "fitness"),
             ("Cumplimiento Req.", "cumplimiento"),
             ("Ocupación Salas", "ocupacion"),
             ("Satisfacción Equipo (Gen)", "satisfaccion_gen"),
-            ("Conflictos Resueltos", "conflictos"),
+            ("Conflictos Restantes", "conflictos_restantes"),
+            ("Conflictos Resueltos", "conflictos_resueltos"),
         ]
         for idx, (titulo, clave) in enumerate(tarjetas):
             card = ttk.LabelFrame(frm_kpis, text=titulo, padding=(12, 6))
@@ -878,7 +880,8 @@ class OptiSalaApp(tk.Tk):
         self.kpi_vars["cumplimiento"].set(f"{agenda['cumplimiento_requisitos'] * 100:.1f}%")
         self.kpi_vars["ocupacion"].set(f"{agenda['ocupacion_salas'] * 100:.1f}%")
         self.kpi_vars["satisfaccion_gen"].set(f"{metricas['tasa_satisfaccion'] * 100:.1f}%")
-        self.kpi_vars["conflictos"].set(str(agenda["conflictos_resueltos"]))
+        self.kpi_vars["conflictos_restantes"].set(str(agenda["conflictos"]))
+        self.kpi_vars["conflictos_resueltos"].set(str(agenda["conflictos_resueltos"]))
 
 
         # Poblar tabla de horarios
