@@ -1,4 +1,5 @@
+from scripts.test import crear_entrada_prueba
+
+
 def main() -> None:
-    print("Hello from optisala-ag!")
-    a = 1
-    print("a =", a)
+    crear_entrada_prueba()
