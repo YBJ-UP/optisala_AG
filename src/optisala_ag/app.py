@@ -1,12 +1,14 @@
+import queue
 import threading
 import tkinter as tk
+from datetime import time
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
 from algorithm.core import ejecutar_algoritmo_genetico
 from model.algoritmo import PesosPenalizacion
-from model.entradas import Equipo, TamanoSala
-from model.salidas import Agenda, ReporteSalida
+from model.entradas import Entrada, Equipo, TamanoSala
+from model.salidas import Agenda, MetricasGen, ReporteSalida, Reunion
 from parser.parseo import (
     cargar_entrada_desde_json,
     dict_a_entrada,
@@ -14,6 +16,83 @@ from parser.parseo import (
     guardar_entrada_en_json,
 )
 from validation.validadores import ErrorValidacion
+
+# Animación
+RETARDO_BASE_MS = 350  # a velocidad 1x
+VELOCIDADES = {"0.25x": 0.25, "0.5x": 0.5, "1x": 1.0, "2x": 2.0, "4x": 4.0}
+
+# Calendario de salas
+PX_POR_MIN = 1.1       # alto en píxeles por minuto
+ANCHO_EJE = 56         # ancho de la columna con las horas
+ALTO_ENCABEZADO = 38
+MARGEN_V = 12
+ALTO_LINEA = 13        # alto de una línea de texto (fuente de 8 pt)
+PAD_EVENTO = 4
+
+COLOR_ENCABEZADO = "#1b4965"
+COLOR_OK = "#d8f3dc"     # 100 % de requisitos
+COLOR_AVISO = "#fff3bf"  # >= 75 %
+COLOR_MAL = "#ffd6d6"    # < 75 %
+
+
+def _minutos(hora: time) -> int:
+    return hora.hour * 60 + hora.minute
+
+
+def _recortar(texto: str, max_chars: int) -> str:
+    return texto if len(texto) <= max_chars else texto[: max_chars - 1] + "…"
+
+
+def _entero_opcional(texto: str, nombre: str, minimo: int | None = None) -> int | None:
+    """Convierte texto a int; devuelve None si está vacío."""
+    texto = texto.strip()
+    if not texto:
+        return None
+    try:
+        valor = int(texto)
+    except ValueError:
+        raise ValueError(f"'{nombre}' debe ser un número entero.") from None
+    if minimo is not None and valor < minimo:
+        raise ValueError(f"'{nombre}' debe ser al menos {minimo}.")
+    return valor
+
+
+def _asignar_carriles(reuniones: list[Reunion]) -> list[tuple[Reunion, int, int]]:
+    """Reparte reuniones de una misma sala en carriles para dibujar traslapes.
+
+    Devuelve ``(reunion, carril, total_carriles_del_grupo)``. Un grupo con más de
+    un carril contiene reuniones que se traslapan en la misma sala.
+    """
+    ordenadas = sorted(
+        reuniones,
+        key=lambda r: (_minutos(r["hora_inicio"]), _minutos(r["hora_fin"])),
+    )
+    resultado: list[tuple[Reunion, int, int]] = []
+    grupo: list[tuple[Reunion, int]] = []
+    carriles: list[int] = []  # minuto de fin de la última reunión de cada carril
+    fin_grupo = 0
+
+    for r in ordenadas:
+        ini, fin = _minutos(r["hora_inicio"]), _minutos(r["hora_fin"])
+
+        if grupo and ini >= fin_grupo:  # no toca al grupo anterior: se cierra
+            resultado += [(g, c, len(carriles)) for g, c in grupo]
+            grupo, carriles = [], []
+
+        for c, fin_c in enumerate(carriles):
+            if ini >= fin_c:
+                carriles[c] = fin
+                carril = c
+                break
+        else:
+            carriles.append(fin)
+            carril = len(carriles) - 1
+
+        grupo.append((r, carril))
+        fin_grupo = fin if len(grupo) == 1 else max(fin_grupo, fin)
+
+    resultado += [(g, c, len(carriles)) for g, c in grupo]
+    return resultado
 
 
 class OptiSalaApp(tk.Tk):
@@ -25,17 +104,47 @@ class OptiSalaApp(tk.Tk):
         self.geometry("1180x760")
         self.minsize(980, 650)
 
-        # Estado interno de colecciones (en formato primitivo compatible con parseo.py)
         self.salas_data: list[dict[str, Any]] = []
         self.equipo_comp_data: list[dict[str, Any]] = []
         self.solicitudes_data: list[dict[str, Any]] = []
         self.reporte: ReporteSalida = []
         self._animando = False
 
+        # La vista de resultados dibuja con la entrada que produjo el reporte,
+        # no con lo que haya en los formularios (que el usuario puede editar).
+        self._entrada_pendiente: Entrada | None = None
+        self._entrada_ult: Entrada | None = None
+        self._cola: queue.Queue[tuple[str, Any]] = queue.Queue()
+
         self._configurar_estilos()
         self._construir_barra_superior()
         self._construir_cuaderno_principal()
         self._cargar_datos_ejemplo()
+
+
+    def _actualizar_estado_paciencia(self) -> None:
+        estado = tk.NORMAL if self.var_parada_temprana.get() else tk.DISABLED
+        self.ent_paciencia.configure(state=estado)
+
+    def _recolectar_opciones_ejecucion(self) -> dict[str, Any]:
+        tam_torneo = _entero_opcional(self.var_tam_torneo.get(), "Tamaño de torneo", minimo=1)
+        if tam_torneo is None:
+            raise ValueError("'Tamaño de torneo' es obligatorio.")
+
+        parada = self.var_parada_temprana.get()
+        paciencia = (
+            _entero_opcional(self.var_paciencia.get(), "Paciencia", minimo=1)
+            if parada
+            else None
+        )
+        semilla = _entero_opcional(self.var_semilla.get(), "Semilla")
+
+        return {
+            "tam_torneo": tam_torneo,
+            "parada_temprana": parada,
+            "paciencia": paciencia,
+            "semilla": semilla,
+        }
 
     # ------------------------------------------------------------------
     # Configuración visual
@@ -68,14 +177,6 @@ class OptiSalaApp(tk.Tk):
             barra, text="Cargar Ejemplo", command=self._cargar_datos_ejemplo
         ).pack(side=tk.LEFT, padx=6)
 
-        self.btn_ejecutar = ttk.Button(
-            barra,
-            text="Ejecutar Algoritmo Genético",
-            style="Primary.TButton",
-            command=self._accion_ejecutar_ag,
-        )
-        self.btn_ejecutar.pack(side=tk.RIGHT)
-
         self.var_estado = tk.StringVar(value="Listo para configurar o ejecutar.")
         ttk.Label(barra, textvariable=self.var_estado, foreground="#333333").pack(
             side=tk.RIGHT, padx=16
@@ -98,6 +199,18 @@ class OptiSalaApp(tk.Tk):
     # Pestaña 1: Configuración (Entrada + Parámetros AG + Pesos)
     # ------------------------------------------------------------------
     def _construir_tab_configuracion(self) -> None:
+        frm_accion = ttk.Frame(self.tab_config, padding=(0, 8, 0, 0))
+        frm_accion.pack(side=tk.BOTTOM, fill=tk.X)
+        ttk.Separator(frm_accion, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=(0, 8))
+
+        self.btn_ejecutar = ttk.Button(
+            frm_accion,
+            text="▶  Ejecutar Algoritmo Genético",
+            style="Primary.TButton",
+            command=self._accion_ejecutar_ag,
+        )
+        self.btn_ejecutar.pack(side=tk.RIGHT, ipadx=14, ipady=4)
+
         sub_nb = ttk.Notebook(self.tab_config)
         sub_nb.pack(fill=tk.BOTH, expand=True)
 
@@ -198,6 +311,52 @@ class OptiSalaApp(tk.Tk):
             ttk.Entry(frm_pesos, textvariable=self.vars_pesos[clave], width=14).grid(
                 row=idx, column=1, sticky="e", padx=(8, 0), pady=4
             )
+
+        # Fila 2: opciones de ejecución (antes hardcodeadas en la llamada al AG)
+        frm_ejec = ttk.LabelFrame(parent, text="Opciones de Ejecución", padding=12)
+        frm_ejec.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(12, 0))
+
+        self.var_tam_torneo = tk.StringVar(value="3")
+        self.var_parada_temprana = tk.BooleanVar(value=True)
+        self.var_paciencia = tk.StringVar(value="50")
+        self.var_semilla = tk.StringVar(value="")
+
+        ttk.Label(frm_ejec, text="Tamaño de torneo:").grid(row=0, column=0, sticky="w")
+        ttk.Entry(frm_ejec, textvariable=self.var_tam_torneo, width=8).grid(
+            row=0, column=1, sticky="w", padx=(6, 24)
+        )
+
+        ttk.Checkbutton(
+            frm_ejec,
+            text="Parada temprana",
+            variable=self.var_parada_temprana,
+            command=self._actualizar_estado_paciencia,
+        ).grid(row=0, column=2, sticky="w", padx=(0, 24))
+
+        ttk.Label(frm_ejec, text="Paciencia (gens. sin mejora):").grid(
+            row=0, column=3, sticky="w"
+        )
+        self.ent_paciencia = ttk.Entry(frm_ejec, textvariable=self.var_paciencia, width=8)
+        self.ent_paciencia.grid(row=0, column=4, sticky="w", padx=(6, 24))
+
+        ttk.Label(frm_ejec, text="Semilla (vacío = aleatoria):").grid(
+            row=0, column=5, sticky="w"
+        )
+        ttk.Entry(frm_ejec, textvariable=self.var_semilla, width=10).grid(
+            row=0, column=6, sticky="w", padx=(6, 0)
+        )
+
+        ttk.Label(
+            frm_ejec,
+            text=(
+                "Parada temprana: detiene la evolución al alcanzar la cota teórica de fitness "
+                "o tras N generaciones sin mejorar. Si la paciencia queda vacía, solo se usa "
+                "la cota. Con la opción desactivada se ejecutan todas las generaciones."
+            ),
+            style="KPITitle.TLabel",
+            wraplength=1000,
+            justify=tk.LEFT,
+        ).grid(row=1, column=0, columnspan=7, sticky="w", pady=(8, 0))
 
     def _construir_subtab_salas(self, parent: ttk.Frame) -> None:
         frm_form = ttk.LabelFrame(parent, text="Agregar / Editar Sala", padding=10)
@@ -389,23 +548,24 @@ class OptiSalaApp(tk.Tk):
     # Pestaña 2: Resultados y Tabla de Horarios
     # ------------------------------------------------------------------
     def _construir_tab_resultados(self) -> None:
-        # Panel superior: Tarjetas de KPIs de la agenda seleccionada
+        # --- KPIs de la agenda seleccionada ---
         frm_kpis = ttk.Frame(self.tab_resultados)
         frm_kpis.pack(fill=tk.X, pady=(0, 8))
 
         self.kpi_vars: dict[str, tk.StringVar] = {
-            "fitness": tk.StringVar(value="-"),
-            "cumplimiento": tk.StringVar(value="-"),
-            "ocupacion": tk.StringVar(value="-"),
-            "satisfaccion_gen": tk.StringVar(value="-"),
-            "conflictos": tk.StringVar(value="-"),
+            clave: tk.StringVar(value="-")
+            for clave in (
+                "fitness", "cumplimiento", "ocupacion",
+                "satisfaccion_gen", "conflictos", "resueltos",
+            )
         }
         tarjetas = [
             ("Fitness Agenda", "fitness"),
             ("Cumplimiento Req.", "cumplimiento"),
             ("Ocupación Salas", "ocupacion"),
             ("Satisfacción Equipo (Gen)", "satisfaccion_gen"),
-            ("Conflictos Resueltos", "conflictos"),
+            ("Conflictos Actuales", "conflictos"),
+            ("Conflictos Resueltos", "resueltos"),
         ]
         for idx, (titulo, clave) in enumerate(tarjetas):
             card = ttk.LabelFrame(frm_kpis, text=titulo, padding=(12, 6))
@@ -413,55 +573,67 @@ class OptiSalaApp(tk.Tk):
             frm_kpis.columnconfigure(idx, weight=1)
             ttk.Label(card, textvariable=self.kpi_vars[clave], style="KPI.TLabel").pack()
 
-        # Panel de control de generación y filtro por sala
+        # --- Controles (dos filas) ---
         frm_controles = ttk.LabelFrame(
             self.tab_resultados, text="Explorador de Generaciones y Filtros", padding=8
         )
         frm_controles.pack(fill=tk.X, pady=(0, 8))
 
-        ttk.Label(frm_controles, text="Generación:").pack(side=tk.LEFT, padx=(0, 6))
+        fila_gen = ttk.Frame(frm_controles)
+        fila_gen.pack(fill=tk.X)
+
+        ttk.Label(fila_gen, text="Generación:").pack(side=tk.LEFT, padx=(0, 6))
         self.var_gen_idx = tk.IntVar(value=0)
         self.scale_gen = ttk.Scale(
-            frm_controles,
+            fila_gen,
             from_=0,
             to=0,
             orient=tk.HORIZONTAL,
             variable=self.var_gen_idx,
             command=self._on_cambio_slider_gen,
-            length=240,
+            length=320,
         )
         self.scale_gen.pack(side=tk.LEFT, padx=4)
 
         self.var_gen_label = tk.StringVar(value="0 / 0")
-        ttk.Label(frm_controles, textvariable=self.var_gen_label, width=10).pack(
+        ttk.Label(fila_gen, textvariable=self.var_gen_label, width=10).pack(
             side=tk.LEFT, padx=4
         )
 
         self.btn_animar = ttk.Button(
-            frm_controles, text="Reproducir Evolución", command=self._alternar_animacion
+            fila_gen, text="Reproducir Evolución", command=self._alternar_animacion
         )
         self.btn_animar.pack(side=tk.LEFT, padx=6)
 
-        ttk.Separator(frm_controles, orient=tk.VERTICAL).pack(
-            side=tk.LEFT, fill=tk.Y, padx=10
-        )
+        ttk.Label(fila_gen, text="Velocidad:").pack(side=tk.LEFT, padx=(12, 4))
+        self.var_velocidad = tk.StringVar(value="1x")
+        ttk.Combobox(
+            fila_gen,
+            textvariable=self.var_velocidad,
+            values=list(VELOCIDADES),
+            state="readonly",
+            width=6,
+        ).pack(side=tk.LEFT)
 
-        ttk.Label(frm_controles, text="Agenda:").pack(side=tk.LEFT, padx=(0, 4))
+        fila_filtros = ttk.Frame(frm_controles)
+        fila_filtros.pack(fill=tk.X, pady=(8, 0))
+
+        ttk.Label(fila_filtros, text="Agenda:").pack(side=tk.LEFT, padx=(0, 4))
         self.var_agenda_sel = tk.StringVar(value="Mejor #1")
         self.cb_agenda = ttk.Combobox(
-            frm_controles,
+            fila_filtros,
             textvariable=self.var_agenda_sel,
             values=["Mejor #1"],
             state="readonly",
             width=14,
         )
-        self.cb_agenda.pack(side=tk.LEFT, padx=(0, 12))
+        self.cb_agenda.pack(side=tk.LEFT, padx=(0, 16))
         self.cb_agenda.bind("<<ComboboxSelected>>", lambda _e: self._actualizar_vista_resultados())
 
-        ttk.Label(frm_controles, text="Filtrar por Sala:").pack(side=tk.LEFT, padx=(0, 4))
+        ttk.Label(fila_filtros, text="Filtrar por Sala:").pack(side=tk.LEFT, padx=(0, 4))
         self.var_filtro_sala = tk.StringVar(value="Todas las salas")
         self.cb_filtro_sala = ttk.Combobox(
-            frm_controles,
+            fila_filtros,
             textvariable=self.var_filtro_sala,
             values=["Todas las salas"],
             state="readonly",
@@ -472,45 +644,41 @@ class OptiSalaApp(tk.Tk):
             "<<ComboboxSelected>>", lambda _e: self._actualizar_vista_resultados()
         )
 
-        # Tabla principal de Horarios
+        # --- Calendario por salas: encabezado fijo + cuerpo con scroll vertical ---
         frm_tabla = ttk.Frame(self.tab_resultados)
         frm_tabla.pack(fill=tk.BOTH, expand=True)
+        frm_tabla.columnconfigure(0, weight=1)
+        frm_tabla.rowconfigure(1, weight=1)
 
-        cols_horario = (
-            "horario",
-            "evento",
-            "sala",
-            "capacidad",
-            "equipo_fijo",
-            "equipo_prestado",
-            "cumplimiento",
+        self.cv_encabezado = tk.Canvas(
+            frm_tabla, height=ALTO_ENCABEZADO, background=COLOR_ENCABEZADO, highlightthickness=0
         )
-        self.tree_horarios = ttk.Treeview(
-            frm_tabla, columns=cols_horario, show="headings"
+        self.cv_encabezado.grid(row=0, column=0, sticky="ew")
+
+        self.cv_agenda = tk.Canvas(frm_tabla, background="#ffffff", highlightthickness=0)
+        self.cv_agenda.grid(row=1, column=0, sticky="nsew")
+
+        scroll_y = ttk.Scrollbar(frm_tabla, orient=tk.VERTICAL, command=self.cv_agenda.yview)
+        scroll_y.grid(row=1, column=1, sticky="ns")
+        self.cv_agenda.configure(yscrollcommand=scroll_y.set)
+
+        # Redibuja al cambiar el tamaño de la ventana; rueda del ratón para el scroll
+        self.cv_agenda.bind("<Configure>", lambda _e: self._actualizar_vista_resultados())
+        self.cv_agenda.bind(
+            "<MouseWheel>",
+            lambda e: self.cv_agenda.yview_scroll(-1 if e.delta > 0 else 1, "units"),
         )
-        encabezados = {
-            "horario": ("Horario", 130, "center"),
-            "evento": ("Evento Agendado", 180, "w"),
-            "sala": ("Sala Asignada", 150, "w"),
-            "capacidad": ("Tamaño / Aforo", 120, "center"),
-            "equipo_fijo": ("Equipo Fijo de Sala", 230, "w"),
-            "equipo_prestado": ("Equipo Compartido Prestado", 250, "w"),
-            "cumplimiento": ("Req. Cumplidos", 110, "center"),
-        }
-        for col, (texto, ancho, alineacion) in encabezados.items():
-            self.tree_horarios.heading(col, text=texto)
-            self.tree_horarios.column(col, width=ancho, anchor=alineacion)  # type: ignore[arg-type]
+        self.cv_agenda.bind("<Button-4>", lambda _e: self.cv_agenda.yview_scroll(-1, "units"))
+        self.cv_agenda.bind("<Button-5>", lambda _e: self.cv_agenda.yview_scroll(1, "units"))
 
-        self.tree_horarios.tag_configure("par", background="#f7f9fc")
-        self.tree_horarios.tag_configure("impar", background="#ffffff")
-
-        scroll_y = ttk.Scrollbar(
-            frm_tabla, orient=tk.VERTICAL, command=self.tree_horarios.yview
-        )
-        self.tree_horarios.configure(yscrollcommand=scroll_y.set)
-
-        self.tree_horarios.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        scroll_y.pack(side=tk.RIGHT, fill=tk.Y)
+        ttk.Label(
+            frm_tabla,
+            text=(
+                "Color: verde = 100 % de requisitos · ámbar ≥ 75 % · rojo < 75 %.   "
+                "Borde rojo grueso = reuniones traslapadas en la misma sala."
+            ),
+            style="KPITitle.TLabel",
+        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
     # ------------------------------------------------------------------
     # Gestión de colecciones en formularios (Salas, Equipo, Solicitudes)
@@ -774,43 +942,60 @@ class OptiSalaApp(tk.Tk):
                 self._recolectar_raw_dict(), validar=True, modo_borrador=False
             )
             pesos = self._recolectar_pesos()
+            opciones = self._recolectar_opciones_ejecucion()
         except (ValueError, ErrorValidacion) as err:
             messagebox.showerror("Errores en la configuración", str(err))
             return
 
+        self._animando = False
+        self.btn_animar.configure(text="Reproducir Evolución")
+        self._entrada_pendiente = entrada
         self.btn_ejecutar.configure(state=tk.DISABLED)
         self.var_estado.set("Ejecutando algoritmo genético...")
 
         def _worker() -> None:
             try:
                 reporte = ejecutar_algoritmo_genetico(
-                    entrada=entrada,
-                    pesos=pesos,
-                    tam_torneo=3,
-                    parada_temprana=True,
+                    entrada=entrada, pesos=pesos, **opciones
                 )
-                self.after(0, lambda: self._finalizar_ejecucion_ag(reporte))
+                self._cola.put(("ok", reporte))
             except Exception as exc:
-                mensaje = str(exc)
-                self.after(0, lambda msg=mensaje: self._error_ejecucion_ag(msg))
+                self._cola.put(("error", str(exc)))
 
         threading.Thread(target=_worker, daemon=True).start()
+        self.after(100, self._revisar_cola)
+
+    def _revisar_cola(self) -> None:
+        try:
+            tipo, payload = self._cola.get_nowait()
+        except queue.Empty:
+            self.after(100, self._revisar_cola)
+            return
+
+        if tipo == "ok":
+            self._finalizar_ejecucion_ag(payload)
+        else:
+            self._error_ejecucion_ag(payload)
 
     def _finalizar_ejecucion_ag(self, reporte: ReporteSalida) -> None:
         self.btn_ejecutar.configure(state=tk.NORMAL)
         self.reporte = reporte
+        self._entrada_ult = self._entrada_pendiente
         total_gens = max(0, len(reporte) - 1)
 
         self.scale_gen.configure(from_=0, to=total_gens)
         self.var_gen_idx.set(total_gens)
 
-        # Actualizar opciones de agendas guardadas y filtro de salas
-        n_mejores = len(reporte[-1]["mejores"]) if reporte else 1
-        opciones_agenda = [f"Mejor #{i + 1}" for i in range(n_mejores)]
+        # Selector de agenda: mejores y peores de la generación final
+        ultima = reporte[-1]
+        opciones_agenda = [f"Mejor #{i + 1}" for i in range(len(ultima["mejores"]))] + [
+            f"Peor #{i + 1}" for i in range(len(ultima["peores"]))
+        ]
         self.cb_agenda.configure(values=opciones_agenda)
         self.var_agenda_sel.set(opciones_agenda[0])
 
-        salas_ids = ["Todas las salas"] + [s["id"] for s in self.salas_data]
+        # Salas de la entrada que se ejecutó (no de los formularios actuales)
+        salas_ids = ["Todas las salas"] + [s["id"] for s in self._entrada_ult["salas"]]
         self.cb_filtro_sala.configure(values=salas_ids)
         self.var_filtro_sala.set("Todas las salas")
 
@@ -828,6 +1013,10 @@ class OptiSalaApp(tk.Tk):
     # ------------------------------------------------------------------
     def _on_cambio_slider_gen(self, _valor: str) -> None:
         self._actualizar_vista_resultados()
+
+    def _retardo_ms(self) -> int:
+        factor = VELOCIDADES.get(self.var_velocidad.get(), 1.0)
+        return max(10, int(RETARDO_BASE_MS / factor))
 
     def _alternar_animacion(self) -> None:
         if not self.reporte:
@@ -851,10 +1040,21 @@ class OptiSalaApp(tk.Tk):
         if actual < ultimo:
             self.var_gen_idx.set(actual + 1)
             self._actualizar_vista_resultados()
-            self.after(60, self._paso_animacion)
+            # La velocidad se lee en cada paso: se puede cambiar durante la reproducción
+            self.after(self._retardo_ms(), self._paso_animacion)
         else:
             self._animando = False
             self.btn_animar.configure(text="Reproducir Evolución")
+
+    def _resolver_agenda(self, metricas: MetricasGen) -> Agenda:
+        """Devuelve la agenda elegida en el selector ('Mejor #k' o 'Peor #k')."""
+        texto = self.var_agenda_sel.get()
+        lista = metricas["peores" if texto.startswith("Peor") else "mejores"]
+        try:
+            pos = int(texto.split("#")[1]) - 1
+        except (IndexError, ValueError):
+            pos = 0
+        return lista[min(max(pos, 0), len(lista) - 1)]
 
     def _actualizar_vista_resultados(self) -> None:
         if not self.reporte:
@@ -865,63 +1065,128 @@ class OptiSalaApp(tk.Tk):
         self.var_gen_label.set(f"{gen_idx} / {total_gens}")
 
         metricas = self.reporte[gen_idx]
-        sel_texto = self.var_agenda_sel.get()
-        agenda_idx = 0
-        if "#" in sel_texto:
-            agenda_idx = max(0, int(sel_texto.split("#")[1]) - 1)
-        agenda_idx = min(agenda_idx, len(metricas["mejores"]) - 1)
+        agenda = self._resolver_agenda(metricas)
 
-        agenda: Agenda = metricas["mejores"][agenda_idx]
-
-        # Actualizar KPIs
         self.kpi_vars["fitness"].set(f"{agenda['fitness']:.4f}")
         self.kpi_vars["cumplimiento"].set(f"{agenda['cumplimiento_requisitos'] * 100:.1f}%")
         self.kpi_vars["ocupacion"].set(f"{agenda['ocupacion_salas'] * 100:.1f}%")
         self.kpi_vars["satisfaccion_gen"].set(f"{metricas['tasa_satisfaccion'] * 100:.1f}%")
-        self.kpi_vars["conflictos"].set(str(agenda["conflictos_resueltos"]))
+        self.kpi_vars["conflictos"].set(str(agenda["conflictos"]))
+        self.kpi_vars["resueltos"].set(str(agenda["conflictos_resueltos"]))
 
+        self._dibujar_agenda(agenda)
 
-        # Poblar tabla de horarios
-        self.tree_horarios.delete(*self.tree_horarios.get_children())
-        filtro_sala = self.var_filtro_sala.get()
+    def _dibujar_agenda(self, agenda: Agenda) -> None:
+        """Dibuja el calendario: una columna por sala, el tiempo en vertical."""
+        entrada = self._entrada_ult
+        if entrada is None:
+            return
 
-        fila_num = 0
-        for reunion in agenda["reuniones"]:
-            sala = reunion["sala"]
-            if filtro_sala != "Todas las salas" and sala["id"] != filtro_sala:
+        cv, enc = self.cv_agenda, self.cv_encabezado
+        cv.delete("all")
+        enc.delete("all")
+
+        filtro = self.var_filtro_sala.get()
+        salas = [
+            s for s in entrada["salas"]
+            if filtro == "Todas las salas" or s["id"] == filtro
+        ]
+        if not salas:
+            return
+
+        ini_min = _minutos(entrada["hora_inicio"])
+        fin_min = _minutos(entrada["hora_fin"])
+        ancho = max(cv.winfo_width(), 400)
+        ancho_col = (ancho - ANCHO_EJE) / len(salas)
+        alto_total = int((fin_min - ini_min) * PX_POR_MIN) + 2 * MARGEN_V
+
+        def y_de(minuto: float) -> float:
+            return MARGEN_V + (minuto - ini_min) * PX_POR_MIN
+
+        # Fondo alterno, encabezados y separadores de columna
+        for i, sala in enumerate(salas):
+            x0 = ANCHO_EJE + i * ancho_col
+            if i % 2:
+                cv.create_rectangle(x0, 0, x0 + ancho_col, alto_total, fill="#f7f9fc", outline="")
+            enc.create_text(
+                x0 + ancho_col / 2,
+                ALTO_ENCABEZADO / 2,
+                text=f"{sala['id']}\n{sala['tamano'].name} · {sala['tamano'].value} pers.",
+                fill="white",
+                font=("Segoe UI", 9, "bold"),
+                justify=tk.CENTER,
+            )
+            cv.create_line(x0, 0, x0, alto_total, fill="#d0d7de")
+            enc.create_line(x0, 0, x0, ALTO_ENCABEZADO, fill="#5c7f99")
+
+        # Eje de tiempo: línea cada 30 min, etiqueta en cada una
+        for minuto in range(ini_min, fin_min + 1):
+            if minuto % 30:
                 continue
-
-            horario_str = (
-                f"{reunion['hora_inicio'].strftime('%H:%M')} - "
-                f"{reunion['hora_fin'].strftime('%H:%M')}"
+            y = y_de(minuto)
+            en_punto = minuto % 60 == 0
+            cv.create_line(
+                ANCHO_EJE, y, ancho, y,
+                fill="#c5ccd3" if en_punto else "#e6eaee",
+                dash=() if en_punto else (2, 3),
             )
-            tam_str = f"{sala['tamano'].name} ({sala['tamano'].value})"
-            fijo_str = ", ".join(sorted(eq.value for eq in sala["equipo"])) or "Ninguno"
-            prestado_str = (
-                ", ".join(
-                    f"{eq['id']} ({eq['equipo'].value})"
-                    for eq in reunion["equipo_prestado"]
+            cv.create_text(
+                ANCHO_EJE - 6, y,
+                text=f"{minuto // 60:02d}:{minuto % 60:02d}",
+                anchor="e",
+                font=("Segoe UI", 8, "bold" if en_punto else "normal"),
+                fill="#444444" if en_punto else "#888888",
+            )
+
+        # Reuniones agrupadas por sala
+        col_de = {s["id"]: i for i, s in enumerate(salas)}
+        por_sala: dict[str, list[Reunion]] = {s["id"]: [] for s in salas}
+        for reunion in agenda["reuniones"]:
+            if reunion["sala"]["id"] in por_sala:
+                por_sala[reunion["sala"]["id"]].append(reunion)
+
+        for sala_id, reuniones in por_sala.items():
+            col = col_de[sala_id]
+            x_col = ANCHO_EJE + col * ancho_col
+            ancho_util = ancho_col - 2 * PAD_EVENTO
+
+            for r, carril, total in _asignar_carriles(reuniones):
+                ancho_ev = ancho_util / total
+                x0 = x_col + PAD_EVENTO + carril * ancho_ev
+                x1 = x0 + ancho_ev - 1
+                y0 = y_de(_minutos(r["hora_inicio"])) + 1
+                y1 = y_de(_minutos(r["hora_fin"])) - 1
+
+                cumpl = r["requisitos_cumplidos"]
+                color = COLOR_OK if cumpl >= 1.0 else COLOR_AVISO if cumpl >= 0.75 else COLOR_MAL
+                traslape = total > 1
+                cv.create_rectangle(
+                    x0, y0, x1, y1,
+                    fill=color,
+                    outline="#d62828" if traslape else "#7a8a99",
+                    width=2 if traslape else 1,
                 )
-                or "Ninguno"
-            )
-            cumpl_str = f"{reunion['requisitos_cumplidos'] * 100:.0f}%"
-            tag = "par" if fila_num % 2 == 0 else "impar"
 
-            self.tree_horarios.insert(
-                "",
-                tk.END,
-                values=(
-                    horario_str,
-                    reunion["id"],
-                    sala["id"],
-                    tam_str,
-                    fijo_str,
-                    prestado_str,
-                    cumpl_str,
-                ),
-                tags=(tag,),
-            )
-            fila_num += 1
+                lineas = [
+                    r["id"],
+                    f"{r['hora_inicio'].strftime('%H:%M')} - {r['hora_fin'].strftime('%H:%M')}",
+                ]
+                if r["equipo_prestado"]:
+                    lineas.append("+ " + ", ".join(e["id"] for e in r["equipo_prestado"]))
+                lineas.append(f"Req: {cumpl * 100:.0f}%")
+
+                # Solo las líneas que caben en la altura y el ancho del bloque
+                max_lineas = max(1, int((y1 - y0 - 4) // ALTO_LINEA))
+                max_chars = max(4, int((x1 - x0 - 8) // 6))
+                cv.create_text(
+                    x0 + 4, y0 + 3,
+                    anchor="nw",
+                    text="\n".join(_recortar(l, max_chars) for l in lineas[:max_lineas]),
+                    font=("Segoe UI", 8),
+                    fill="#1b1b1b",
+                )
+
+        cv.configure(scrollregion=(0, 0, ancho, alto_total))
 
 
     def _cargar_datos_ejemplo(self) -> None:
