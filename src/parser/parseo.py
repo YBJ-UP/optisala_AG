@@ -150,6 +150,26 @@ def _format_timedelta(td: timedelta) -> int:
     return int(segundos // 60)
 
 
+def hora_a_timedelta(hora: time) -> timedelta:
+    """Convierte una hora del reloj a un desplazamiento desde medianoche.
+
+    Parámetros
+    ----------
+    hora : time
+        Hora del día a convertir.
+
+    Retorna
+    -------
+    timedelta
+        Tiempo transcurrido desde las 00:00:00 hasta ``hora``.
+    """
+    return timedelta(
+        hours=hora.hour,
+        minutes=hora.minute,
+        seconds=hora.second,
+    )
+
+
 def dict_a_entrada(
     raw: Mapping[str, Any],
     validar: bool = True,
