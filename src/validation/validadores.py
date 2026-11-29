@@ -3,7 +3,7 @@ from datetime import time
 import math
 from typing import Any
 
-from src.model.entradas import (
+from model.entradas import (
     Entrada,
     EquipoCompartido,
     Evento,
@@ -95,7 +95,7 @@ def validar_parametros_ag(params: ParametrosAG, errores: list[str]) -> None:
     )
     validar_rango(
         params["guardar_n"],
-        0,
+        1,
         params["population_size"],
         "ga_params.guardar_n",
         errores,
