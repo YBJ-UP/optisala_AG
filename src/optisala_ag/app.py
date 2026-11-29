@@ -878,7 +878,8 @@ class OptiSalaApp(tk.Tk):
         self.kpi_vars["cumplimiento"].set(f"{agenda['cumplimiento_requisitos'] * 100:.1f}%")
         self.kpi_vars["ocupacion"].set(f"{agenda['ocupacion_salas'] * 100:.1f}%")
         self.kpi_vars["satisfaccion_gen"].set(f"{metricas['tasa_satisfaccion'] * 100:.1f}%")
-        self.kpi_vars["conflictos"].set(str(agenda["conflictos"]))
+        self.kpi_vars["conflictos"].set(str(agenda["conflictos_resueltos"]))
+
 
         # Poblar tabla de horarios
         self.tree_horarios.delete(*self.tree_horarios.get_children())
