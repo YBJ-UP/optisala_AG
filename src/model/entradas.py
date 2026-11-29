@@ -147,6 +147,9 @@ class Entrada(TypedDict):
         Contiene los hiperparámetros del algoritmo genético.
     t_reunion : timedelta
         Tiempo de espera entre cada reunión.
+    duracion_bloque : timedelta
+        Duración de cada bloque de tiempo. Las reuniones se separan por el intervalo de tiempo
+        definido aquí.
     hora_inicio : time
         Hora en la que abre el espacio.
         Un evento no puede ser asignado antes de esta hora.
@@ -160,5 +163,6 @@ class Entrada(TypedDict):
     equipo_compartido: list[EquipoCompartido]
     ga_params: ParametrosAG
     t_reunion: timedelta
+    duracion_bloque: timedelta
     hora_inicio: time
     hora_fin: time
