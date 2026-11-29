@@ -5,15 +5,49 @@ from model.entradas import EquipoCompartido, Sala
 
 
 class Reunion(TypedDict):
+    """
+    Clase que representa una reunión ya agendada.
+
+    Atributos
+    ---------
+    id : str
+        Identificador único del evento que se agendó.
+    hora_inicio : time
+        Hora en la que el evento inicia.
+    hora_fin : time
+        Hora en la que el evento finaliza.
+    sala : Sala
+        Sala en la que el evento se agendó. Sirve para obtener el equipo fijo utilizado.
+    equipo_prestado : set[EquipoCompartido]
+        Listado del equipo de uso compartido utilizado en esta reunión.
+    """
+
     id: str
     hora_inicio: time
     hora_fin: time
     sala: Sala
-    equipo_prestado: list[EquipoCompartido]
+    equipo_prestado: set[EquipoCompartido]
 
 
 class Agenda(TypedDict):
-    reuniones: list[Reunion]
+    """
+    Clase que representa una agenda generada por el algoritmo.
+
+    Atributos
+    ---------
+    reuniones : set[Reunion]
+        Reuniones acomodadas por el algoritmo.
+    cumplimiento_requisitos : float
+        Porcentaje que indica cuántos de los requisitos se cumplieron. Valor en [0.0, 1.0].
+    fitness : float
+        Aptitud de la agenda.
+    ocupacion_salas : float
+        Porcentaje de las salas que se utilizan. Valor en [0.0, 1.0].
+    conflictos_resueltos : int
+        Cantidad de conflictos de horarios que se resolvieron en esta agenda.
+    """
+
+    reuniones: set[Reunion] # Uso de set para asegurar que no hayan repetidos
     cumplimiento_requisitos: float
     fitness: float
     ocupacion_salas: float
@@ -27,12 +61,30 @@ class Agenda(TypedDict):
 #TODO Definir los structs de lo que falta, lo que está marcado como bool
 class MetricasGen(TypedDict):
     """
-    Clase que representa las métricas obtenidas de UNA generación
+    Clase que representa las métricas obtenidas de UNA generación.
+
+    Esta clase almacena las n mejores y peores agendas. El valor de n se define en los datos de
+    entrada dentro de ParametrosAG como guardar_n.
+
+    Atributos
+    ---------
+    mejores : list[Agenda]
+        Guarda las mejores n agendas.
+    peores : list[Agenda]
+        Guarda las peores n agendas.
+    promedio_fitness : float
+        El promedio de la aptitud de todas las agendas generadas.
+    promedio_cumplimiento : float
+        Promedio de cumplimiento_requisitos de todas las agendas generadas. Valor en [0.0, 1.0].
+    porcentaje_ocupacion : float
+        Promedio del porcentaje de ocupación de salas. Valor en [0.0, 1.0].
+    tasa_satisfaccion : float
+        Tasa de satisfacción de los requerimientos de equipo de cada evento. Valor en [0.0, 1.0].
     """
 
     mejores: list[Agenda]
     peores: list[Agenda]
-    fitness: float
+    promedio_fitness: float
     promedio_cumplimiento: float
     porcentaje_ocupacion: float
     tasa_satisfaccion: float
