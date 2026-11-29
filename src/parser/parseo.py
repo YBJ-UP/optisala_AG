@@ -84,7 +84,7 @@ def _format_time(valor: time | None) -> str | None:
     """Convierte datetime.time a 'HH:MM' (o 'HH:MM:SS' si incluye segundos)."""
     if valor is None:
         return None
-    return valor.strftime("%H:%M:%S") if valor.second else valor.strftime("%H:%M")
+    return valor.strftime("%H:%M")
 
 
 def _parse_entero(valor: Any, campo: str) -> int:
