@@ -51,12 +51,12 @@ class Sala(TypedDict):
         Tamaño de la sala.
     capacidad_maxima: int
         Cantidad máxima de personas que puede albergar.
-    equipo: list[Equipo]
+    equipo: set[Equipo]
         Lista del equipo con el que dispone la sala.
     """
     id: str
     tamano: TamanoSala
-    equipo: list[Equipo]
+    equipo: set[Equipo]
 
 
 class RequerimientosEvento(TypedDict):
@@ -76,14 +76,14 @@ class RequerimientosEvento(TypedDict):
         Especifica una hora antes de la cual una reunión NO puede empezar.
         Si no se especifica, el evento podrá asignarse a cualquier hora del día dentro del
         horario de trabajo del espacio
-    equipo : list[Equipo]
+    equipo : set[Equipo]
         Lista del equipo requerido para el evento.
     """
 
     tamano_sala: TamanoSala
     antes_de: time | None
     despues_de: time | None
-    equipo: list[Equipo]
+    equipo: set[Equipo]
 
 
 class Evento(TypedDict):
@@ -123,6 +123,8 @@ class ParametrosAG(TypedDict):
         Probabilidad de mutación. En el rango [0.0, 1.0].
     elite_size : int
         Cantidad de mejores individuos preservados.
+    guardar_n : int
+        Cantidad de agendas guardadas por la métrica de generación.
     """
 
     population_size: int
@@ -130,6 +132,7 @@ class ParametrosAG(TypedDict):
     cross_chance: float
     mut_chance: float
     elite_size: int
+    guardar_n: int
 
 
 class Entrada(TypedDict):
@@ -139,11 +142,11 @@ class Entrada(TypedDict):
 
     Atributos
     ---------
-    solicitudes : list[Evento]
+    solicitudes : set[Evento]
         Contiene las solicitudes para el uso del espacio que se realizaron.
-    salas : list[Sala]
+    salas : set[Sala]
         Contiene la totalidad de las salas disponibles en el espacio.
-    equipo_compartido : list[Equipo]
+    equipo_compartido : set[Equipo]
         Contiene la totalidad del equipo de uso compartido del espacio.
     ga_params : ParametrosAG
         Contiene los hiperparámetros del algoritmo genético.
@@ -157,9 +160,9 @@ class Entrada(TypedDict):
         Un evento no puede ser asignado si ocurre o acaba después de esta hora.
     """
 
-    solicitudes: list[Evento]
-    salas: list[Sala]
-    equipo_compartido: list[EquipoCompartido]
+    solicitudes: set[Evento]
+    salas: set[Sala]
+    equipo_compartido: set[EquipoCompartido]
     ga_params: ParametrosAG
     t_reunion: timedelta
     hora_inicio: time
