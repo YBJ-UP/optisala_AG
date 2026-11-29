@@ -70,9 +70,8 @@ def validar_ids_unicos(
 def validar_sala(sala: Sala, errores: list[str]) -> None:
     prefijo = f"Sala '{sala.get('id', 'SIN_ID')}'"
     validar_texto_no_vacio(sala["id"], f"{prefijo} -> id", errores)
-    validar_numero_positivo(
-        sala["capacidad_maxima"], f"{prefijo} -> capacidad_maxima", errores
-    )
+    # La capacidad de la sala la define su tamaño (sala["tamano"].value), por lo que
+    # no hay un campo de capacidad que validar.
 
 
 def validar_equipo_compartido(item: EquipoCompartido, errores: list[str]) -> None:
@@ -89,6 +88,13 @@ def validar_parametros_ag(params: ParametrosAG, errores: list[str]) -> None:
         0,
         max(0, params["population_size"] - 1),
         "ga_params.elite_size",
+        errores,
+    )
+    validar_rango(
+        params["guardar_n"],
+        0,
+        params["population_size"],
+        "ga_params.guardar_n",
         errores,
     )
 
@@ -160,6 +166,15 @@ def validar_entrada(entrada: Entrada, modo_borrador: bool = False) -> None:
             f"'hora_inicio' ({entrada['hora_inicio']}) debe ser anterior a "
             f"'hora_fin' ({entrada['hora_fin']})."
         )
+    else:
+        jornada_seg = _segundos_del_dia(entrada["hora_fin"]) - _segundos_del_dia(
+            entrada["hora_inicio"]
+        )
+        if entrada["t_reunion"].total_seconds() >= jornada_seg:
+            errores.append(
+                "'t_reunion' debe ser menor que la duración de la jornada "
+                f"({jornada_seg // 60} min)."
+            )
 
     validar_numero_positivo(
         entrada["t_reunion"].total_seconds(),
@@ -190,7 +205,7 @@ def validar_entrada(entrada: Entrada, modo_borrador: bool = False) -> None:
         validar_equipo_compartido(eq, errores)
 
     capacidad_max_global = max(
-        (s["capacidad_maxima"] for s in entrada["salas"]), default=0
+        (s["tamano"].value for s in entrada["salas"]), default=0
     )
     for evento in entrada["solicitudes"]:
         validar_evento(
