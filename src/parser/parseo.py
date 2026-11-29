@@ -7,12 +7,17 @@ import re
 from typing import Any
 import unicodedata
 
-from src.model.entradas import (
-    Entrada, Equipo, EquipoCompartido, Evento, ParametrosAG, RequerimientosEvento, Sala,
+from model.entradas import (
+    Entrada,
+    Equipo,
+    EquipoCompartido,
+    Evento,
+    ParametrosAG,
+    RequerimientosEvento,
+    Sala,
     TamanoSala,
 )
-from src.validation.validadores import validar_entrada
-
+from validation.validadores import validar_entrada
 
 _PATRON_ENTERO = re.compile(r"[+-]?\d+")
 
@@ -50,14 +55,14 @@ def _parse_tamano(valor: str | TamanoSala) -> TamanoSala:
     """Convierte 'SMALL', 'MEDIUM' o 'LARGE' (sin importar mayúsculas) al Enum TamanoSala."""
     if isinstance(valor, TamanoSala):
         return valor
-    if isinstance(valor, str):
-        try:
-            return TamanoSala[valor.strip().upper()]
-        except KeyError:
-            pass
+    if not isinstance(valor, str):
+        raise TypeError(f"Se esperaba texto para el tamaño de sala, se recibió: {type(valor).__name__}")
 
-    opciones = [t.name for t in TamanoSala]
-    raise ValueError(f"Tamaño de sala no válido: {valor!r}. Opciones permitidas: {opciones}")
+    try:
+        return TamanoSala[valor.strip().upper()]
+    except KeyError:
+        opciones = [t.name for t in TamanoSala]
+        raise ValueError(f"Tamaño de sala no válido: {valor!r}. Opciones permitidas: {opciones}") from None
 
 
 def _parse_time(valor: str | time | None) -> time | None:
@@ -80,55 +85,54 @@ def _parse_time(valor: str | time | None) -> time | None:
     raise ValueError(f"Formato de hora inválido: '{valor}'. Se esperaba 'HH:MM' o 'HH:MM:SS'.")
 
 
+def _parse_id(valor: Any, campo: str) -> str:
+    """Exige que el id sea una cadena de texto no vacía."""
+    if not isinstance(valor, str):
+        raise TypeError(f"El campo '{campo}' debe ser texto (recibido: {valor!r}).")
+    limpio = valor.strip()
+    if not limpio:
+        raise ValueError(f"El campo '{campo}' no puede estar vacío.")
+    return limpio
+
+
 def _format_time(valor: time | None) -> str | None:
-    """Convierte datetime.time a 'HH:MM' (o 'HH:MM:SS' si incluye segundos)."""
+    """Convierte datetime.time a 'HH:MM' (ignora segundos y microsegundos)."""
     if valor is None:
         return None
-    return valor.strftime("%H:%M:%S") if valor.second else valor.strftime("%H:%M")
+    return valor.strftime("%H:%M")
 
 
 def _parse_entero(valor: Any, campo: str) -> int:
-    """Convierte un valor crudo a int, de forma estricta.
-
-    Se acepta: enteros, flotantes sin parte decimal (5.0) y texto con un entero ("5", " 7 ").
-    Se rechaza: booleanos, decimales (3.9, "3.9"), infinito, NaN, None y cualquier otro tipo.
-    """
-    if isinstance(valor, bool):
-        pass
-    elif isinstance(valor, int):
+    """Convierte un valor crudo a int de forma estricta."""
+    if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
+        raise TypeError(f"El campo '{campo}' debe ser un número entero (recibido: {valor!r}).")
+    if isinstance(valor, int):
         return valor
-    elif isinstance(valor, float):
-        if valor.is_integer():  # False para inf y nan
+    if isinstance(valor, float):
+        if valor.is_integer():
             return int(valor)
-    elif isinstance(valor, str):
-        limpio = valor.strip()
-        if _PATRON_ENTERO.fullmatch(limpio):
-            return int(limpio)
+        raise ValueError(f"El campo '{campo}' debe ser un número entero (recibido: {valor!r}).")
 
+    limpio = valor.strip()
+    if _PATRON_ENTERO.fullmatch(limpio):
+        return int(limpio)
     raise ValueError(f"El campo '{campo}' debe ser un número entero (recibido: {valor!r}).")
 
 
-def _parse_flotante(valor: Any, campo: str) -> float:
-    """Convierte un valor crudo a float finito.
+def _parse_flotante(valor: Any, campo: str, decimales: int = 6) -> float:
+    """Convierte un valor crudo a float finito."""
+    if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
+        raise TypeError(f"El campo '{campo}' debe ser un número decimal (recibido: {valor!r}).")
+    try:
+        numero = float(valor.strip().replace(",", ".")) if isinstance(valor, str) else float(valor)
+    except (ValueError, OverflowError) as err:
+        raise ValueError(
+            f"El campo '{campo}' debe ser un número decimal válido (recibido: {valor!r})."
+        ) from err
 
-    Se acepta: números, y texto con un número (incluida la coma decimal: "0,8").
-    Se rechaza: booleanos, infinito, NaN, None y cualquier otro tipo.
-    """
-    if isinstance(valor, bool):
-        pass
-    elif isinstance(valor, (int, float)):
-        if math.isfinite(valor):
-            return float(valor)
-    elif isinstance(valor, str):
-        try:
-            numero = float(valor.strip().replace(",", "."))
-        except ValueError:
-            pass
-        else:
-            if math.isfinite(numero):
-                return numero
-
-    raise ValueError(f"El campo '{campo}' debe ser un número decimal válido (recibido: {valor!r}).")
+    if not math.isfinite(numero):
+        raise ValueError(f"El campo '{campo}' debe ser un número finito (recibido: {valor!r}).")
+    return round(numero, decimales)
 
 
 def _parse_timedelta(valor: Any, campo: str) -> timedelta:
@@ -144,25 +148,13 @@ def _parse_timedelta(valor: Any, campo: str) -> timedelta:
 
 def _format_timedelta(td: timedelta) -> int:
     """Convierte datetime.timedelta a minutos enteros para facilitar su edición."""
-    segundos = td.total_seconds()
-    if segundos % 60:
+    if td % timedelta(minutes=1) != timedelta(0):
         raise ValueError(f"No se puede guardar {td} como minutos enteros (tiene segundos).")
-    return int(segundos // 60)
+    return td // timedelta(minutes=1)
 
 
 def hora_a_timedelta(hora: time) -> timedelta:
-    """Convierte una hora del reloj a un desplazamiento desde medianoche.
-
-    Parámetros
-    ----------
-    hora : time
-        Hora del día a convertir.
-
-    Retorna
-    -------
-    timedelta
-        Tiempo transcurrido desde las 00:00:00 hasta ``hora``.
-    """
+    """Convierte una hora del reloj a un desplazamiento desde medianoche."""
     return timedelta(
         hours=hora.hour,
         minutes=hora.minute,
@@ -178,47 +170,37 @@ def dict_a_entrada(
     """
     Transforma un diccionario crudo (leído desde JSON o Tkinter) en un TypedDict
     `Entrada` con tipos nativos de Python y ejecuta las validaciones de negocio.
-
-    Parámetros
-    ----------
-    raw : Mapping[str, Any]
-        Diccionario con datos primitivos.
-    validar : bool, opcional
-        Si es True (por defecto), valida todas las restricciones de negocio.
-    modo_borrador : bool, opcional
-        Si es True, permite listas vacías de salas o solicitudes (útil durante
-        la captura incremental en Tkinter).
     """
     try:
         salas: list[Sala] = [
             Sala(
-                id=str(s["id"]).strip(),
+                id=_parse_id(s["id"], f"salas[{idx}].id"),
                 tamano=_parse_tamano(s["tamano"]),
-                equipo={_parse_equipo(eq) for eq in s.get("equipo", [])},
+                equipo={_parse_equipo(eq) for eq in (s.get("equipo") or [])},
             )
-            for s in raw.get("salas", [])
+            for idx, s in enumerate(raw.get("salas") or [])
         ]
 
         equipo_compartido: list[EquipoCompartido] = [
             EquipoCompartido(
-                id=str(ec["id"]).strip(),
+                id=_parse_id(ec["id"], f"equipo_compartido[{idx}].id"),
                 equipo=_parse_equipo(ec["equipo"]),
             )
-            for ec in raw.get("equipo_compartido", [])
+            for idx, ec in enumerate(raw.get("equipo_compartido") or [])
         ]
 
         solicitudes: list[Evento] = []
-        for idx, ev in enumerate(raw.get("solicitudes", [])):
+        for idx, ev in enumerate(raw.get("solicitudes") or []):
             req_raw = ev["requerimientos"]
             requerimientos = RequerimientosEvento(
                 tamano_sala=_parse_tamano(req_raw["tamano_sala"]),
                 antes_de=_parse_time(req_raw.get("antes_de")),
                 despues_de=_parse_time(req_raw.get("despues_de")),
-                equipo={_parse_equipo(eq) for eq in req_raw.get("equipo", [])},
+                equipo={_parse_equipo(eq) for eq in (req_raw.get("equipo") or [])},
             )
             solicitudes.append(
                 Evento(
-                    id=str(ev["id"]).strip(),
+                    id=_parse_id(ev["id"], f"solicitudes[{idx}].id"),
                     personas=_parse_entero(ev["personas"], f"solicitudes[{idx}].personas"),
                     duracion=_parse_timedelta(ev["duracion"], f"solicitudes[{idx}].duracion"),
                     requerimientos=requerimientos,
@@ -247,13 +229,15 @@ def dict_a_entrada(
             salas=salas,
             equipo_compartido=equipo_compartido,
             ga_params=ga_params,
-            duracion_bloque=_parse_timedelta(raw["duracion_bloque"], "duracion_bloque")
+            duracion_bloque=_parse_timedelta(raw["duracion_bloque"], "duracion_bloque"),
             t_reunion=_parse_timedelta(raw["t_reunion"], "t_reunion"),
             hora_inicio=hora_inicio,
             hora_fin=hora_fin,
         )
     except KeyError as err:
         raise ValueError(f"Falta un campo obligatorio en la estructura de datos: {err}") from err
+    except TypeError as err:
+        raise ValueError(f"Tipo de dato inválido en la estructura de entrada: {err}") from err
 
     if validar:
         validar_entrada(entrada, modo_borrador=modo_borrador)
@@ -273,7 +257,7 @@ def cargar_entrada_desde_json(
     return dict_a_entrada(datos_crudos, validar=validar, modo_borrador=modo_borrador)
 
 
-# Serializacion inversa
+# Serialización inversa
 def entrada_a_dict(entrada: Entrada) -> dict[str, Any]:
     """
     Convierte un objeto `Entrada` (con Enums, time, timedelta y sets) en un diccionario
@@ -282,27 +266,27 @@ def entrada_a_dict(entrada: Entrada) -> dict[str, Any]:
     return {
         "hora_inicio": _format_time(entrada["hora_inicio"]),
         "hora_fin": _format_time(entrada["hora_fin"]),
+        "duracion_bloque": _format_timedelta(entrada["duracion_bloque"]),
         "t_reunion": _format_timedelta(entrada["t_reunion"]),
         "ga_params": dict(entrada["ga_params"]),
         "salas": [
             {
-                "id": s["id"],
+                "id": _parse_id(s["id"], "salas.id"),
                 "tamano": s["tamano"].name,
-                # sorted: un set no tiene orden fijo y el JSON cambiaría en cada ejecución
                 "equipo": sorted(eq.value for eq in s["equipo"]),
             }
             for s in entrada["salas"]
         ],
         "equipo_compartido": [
             {
-                "id": ec["id"],
+                "id": _parse_id(ec["id"], "equipo_compartido.id"),
                 "equipo": ec["equipo"].value,
             }
             for ec in entrada["equipo_compartido"]
         ],
         "solicitudes": [
             {
-                "id": ev["id"],
+                "id": _parse_id(ev["id"], "solicitudes.id"),
                 "personas": ev["personas"],
                 "duracion": _format_timedelta(ev["duracion"]),
                 "requerimientos": {
@@ -326,22 +310,19 @@ def guardar_entrada_en_json(
     """
     Valida (opcionalmente) un objeto `Entrada`, lo serializa a tipos primitivos
     y lo escribe formateado en el archivo JSON destino.
-
-    La escritura es atómica: primero se convierte todo, luego se escribe en un archivo
-    temporal y al final se reemplaza el original. Si algo falla, el original queda intacto.
     """
     if validar:
         validar_entrada(entrada, modo_borrador=modo_borrador)
 
-    datos = entrada_a_dict(entrada)  # 1) convertir primero: si falla, no se toca el archivo
+    datos = entrada_a_dict(entrada)
 
     ruta = Path(ruta_json)
     ruta.parent.mkdir(parents=True, exist_ok=True)
     tmp = ruta.with_name(ruta.name + ".tmp")
     try:
-        with tmp.open("w", encoding="utf-8") as archivo:  # 2) escribir en un temporal
+        with tmp.open("w", encoding="utf-8") as archivo:
             json.dump(datos, archivo, indent=4, ensure_ascii=False, allow_nan=False)
-        tmp.replace(ruta)  # 3) reemplazo atómico
+        tmp.replace(ruta)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
