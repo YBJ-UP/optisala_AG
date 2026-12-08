@@ -3,6 +3,7 @@ import threading
 import tkinter as tk
 from datetime import time
 from tkinter import filedialog, messagebox, ttk
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from typing import Any
 
 from algorithm.core import ejecutar_algoritmo_genetico
@@ -197,6 +198,7 @@ class OptiSalaApp(tk.Tk):
 
         self._construir_tab_configuracion()
         self._construir_tab_resultados()
+        self._construir_tab_graficas()
 
     # ------------------------------------------------------------------
     # Pestaña 1: Configuración (Entrada + Parámetros AG + Pesos)
@@ -685,7 +687,28 @@ class OptiSalaApp(tk.Tk):
 
 
     def _construir_tab_graficas(self) -> None:
-        print("ayuda")
+        """Cuadrícula de 2x2 con una celda por gráfica."""
+        for i in range(2):
+            self.tab_graficas.columnconfigure(i, weight=1, uniform="graficas")
+            self.tab_graficas.rowconfigure(i, weight=1, uniform="graficas")
+
+        self._celdas_graficas: list[ttk.Frame] = []
+        for i in range(4):
+            celda = ttk.Frame(self.tab_graficas, relief=tk.GROOVE, borderwidth=1)
+            celda.grid(row=i // 2, column=i % 2, sticky="nsew", padx=4, pady=4)
+            self._celdas_graficas.append(celda)
+
+        self._actualizar_graficas([])  # estado inicial: "sin datos"
+
+    def _actualizar_graficas(self, reporte: ReporteSalida) -> None:
+        """Redibuja las 4 gráficas con el reporte indicado."""
+        figuras = make_graph(reporte)
+        for celda, figura in zip(self._celdas_graficas, figuras):
+            for hijo in celda.winfo_children():
+                hijo.destroy()  # libera el canvas (y la figura) anterior
+            canvas = FigureCanvasTkAgg(figura, master=celda)
+            canvas.draw()
+            canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
 
 
     # ------------------------------------------------------------------
@@ -1010,6 +1033,7 @@ class OptiSalaApp(tk.Tk):
         self.var_estado.set(f"Optimización completada ({total_gens} generaciones).")
         self.notebook.select(self.tab_resultados)
         self._actualizar_vista_resultados()
+        self._actualizar_graficas(self.reporte)
 
     def _error_ejecucion_ag(self, mensaje: str) -> None:
         self.btn_ejecutar.configure(state=tk.NORMAL)
