@@ -1,0 +1,142 @@
+{
+  "hora_inicio": "08:00",
+  "hora_fin": "18:00",
+  "duracion_bloque": 30,
+  "t_reunion": 15,
+  "salas": [
+    {
+      "id": "SALA-L1",
+      "tamano": "LARGE",
+      "equipo": ["PROYECTOR", "BOCINAS", "MICROFONO", "PIZARRON"]
+    },
+    {
+      "id": "SALA-L2",
+      "tamano": "LARGE",
+      "equipo": ["PROYECTOR", "PANTALLA", "PIZARRON"]
+    },
+    {
+      "id": "SALA-M1",
+      "tamano": "MEDIUM",
+      "equipo": ["PROYECTOR", "PIZARRON"]
+    },
+    {
+      "id": "SALA-M2",
+      "tamano": "MEDIUM",
+      "equipo": ["PANTALLA", "MICROFONO", "PIZARRON"]
+    },
+    {
+      "id": "SALA-S1",
+      "tamano": "SMALL",
+      "equipo": ["PANTALLA", "PIZARRON"]
+    },
+    {
+      "id": "SALA-S2",
+      "tamano": "SMALL",
+      "equipo": ["PIZARRON"]
+    }
+  ],
+  "equipo_compartido": [
+    { "id": "PROY-01", "equipo": "PROYECTOR" },
+    { "id": "MIC-01", "equipo": "MICROFONO" },
+    { "id": "BOC-01", "equipo": "BOCINAS" },
+    { "id": "PANT-01", "equipo": "PANTALLA" }
+  ],
+  "solicitudes": [
+    {
+      "id": "EVT-01-ASAMBLEA",
+      "personas": 40,
+      "duracion": 120,
+      "requerimientos": {
+        "tamano_sala": "LARGE",
+        "despues_de": "08:30",
+        "antes_de": "14:00",
+        "equipo": ["PROYECTOR", "BOCINAS", "MICROFONO"]
+      }
+    },
+    {
+      "id": "EVT-02-CONFERENCIA",
+      "personas": 35,
+      "duracion": 90,
+      "requerimientos": {
+        "tamano_sala": "LARGE",
+        "despues_de": "12:00",
+        "antes_de": "18:00",
+        "equipo": ["PROYECTOR", "PANTALLA"]
+      }
+    },
+    {
+      "id": "EVT-03-TALLER-TEC",
+      "personas": 18,
+      "duracion": 120,
+      "requerimientos": {
+        "tamano_sala": "MEDIUM",
+        "despues_de": "08:00",
+        "antes_de": "14:00",
+        "equipo": ["PROYECTOR", "PIZARRON"]
+      }
+    },
+    {
+      "id": "EVT-04-COMITE",
+      "personas": 16,
+      "duracion": 90,
+      "requerimientos": {
+        "tamano_sala": "MEDIUM",
+        "despues_de": "09:00",
+        "antes_de": "15:00",
+        "equipo": ["PANTALLA", "MICROFONO"]
+      }
+    },
+    {
+      "id": "EVT-05-CAPACITACION",
+      "personas": 15,
+      "duracion": 90,
+      "requerimientos": {
+        "tamano_sala": "MEDIUM",
+        "despues_de": "13:00",
+        "antes_de": "18:00",
+        "equipo": ["PROYECTOR", "BOCINAS"]
+      }
+    },
+    {
+      "id": "EVT-06-DISENO-UX",
+      "personas": 8,
+      "duracion": 60,
+      "requerimientos": {
+        "tamano_sala": "SMALL",
+        "despues_de": "08:30",
+        "antes_de": "14:00",
+        "equipo": ["PANTALLA", "PIZARRON"]
+      }
+    },
+    {
+      "id": "EVT-07-SYNC-EQ",
+      "personas": 6,
+      "duracion": 60,
+      "requerimientos": {
+        "tamano_sala": "SMALL",
+        "despues_de": "09:00",
+        "antes_de": "15:00",
+        "equipo": ["PROYECTOR", "PIZARRON"]
+      }
+    },
+    {
+      "id": "EVT-08-ENTREVISTA",
+      "personas": 5,
+      "duracion": 60,
+      "requerimientos": {
+        "tamano_sala": "SMALL",
+        "despues_de": "13:00",
+        "antes_de": "18:00",
+        "equipo": ["PANTALLA", "MICROFONO"]
+      }
+    }
+  ],
+  "ga_params": {
+    "population_size": 60,
+    "max_gens": 100,
+    "cross_chance": 0.85,
+    "mut_chance": 0.15,
+    "elite_size": 3,
+    "guardar_n": 3
+  }
+}
