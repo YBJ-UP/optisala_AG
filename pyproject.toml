@@ -7,7 +7,9 @@ authors = [
     { name = "Yae", email = "243678@ids.upchiapas.edu.mx" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "matplotlib>=3.11.2",
+]
 
 [project.scripts]
 optisala-ag = "optisala_ag:main"
