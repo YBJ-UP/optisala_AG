@@ -16,6 +16,7 @@ from parser.parseo import (
     guardar_entrada_en_json,
 )
 from validation.validadores import ErrorValidacion
+from optisala_ag.graphs import make_graph
 
 # Animación
 RETARDO_BASE_MS = 350  # a velocidad 1x
@@ -188,9 +189,11 @@ class OptiSalaApp(tk.Tk):
 
         self.tab_config = ttk.Frame(self.notebook, padding=8)
         self.tab_resultados = ttk.Frame(self.notebook, padding=8)
+        self.tab_graficas = ttk.Frame(self.notebook, padding=8)
 
         self.notebook.add(self.tab_config, text="  1. Configuración de Entrada  ")
         self.notebook.add(self.tab_resultados, text="  2. Resultados y Horarios  ")
+        self.notebook.add(self.tab_graficas, text="  3. Gráficas  ")
 
         self._construir_tab_configuracion()
         self._construir_tab_resultados()
@@ -679,6 +682,11 @@ class OptiSalaApp(tk.Tk):
             ),
             style="KPITitle.TLabel",
         ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+
+
+    def _construir_tab_graficas(self) -> None:
+        print("ayuda")
+
 
     # ------------------------------------------------------------------
     # Gestión de colecciones en formularios (Salas, Equipo, Solicitudes)
